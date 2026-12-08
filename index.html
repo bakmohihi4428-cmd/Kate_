@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CareRide 24</title>
+<meta name="claude:search" content="แอพต้นแบบเรียกรถรับส่งผู้ป่วยตลอด 24 ชั่วโมง ใช้จองรถพยาบาลและรถวีลแชร์ กรอกข้อมูลผู้ป่วย เลือกโรงพยาบาลปลายทาง ดูราคาโดยประมาณ ติดตามรถบนแผนที่จำลอง ดูประวัติและใบเสร็จ มีคู่มือปฐมพยาบาลและหน้าศูนย์สั่งการตัวอย่าง หน้าตาแบบแอพมือถือโทนฟ้าและแดง คล้ายแอพเรียกรถ">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Prompt:wght@500;600;700&family=Noto+Sans+Thai:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* layout idea: phone-width app shell, header + scrolling view + bottom tabs; red only for emergency, blue for everything else */
+:root{--bg:#f2f6fb;--surface:#fff;--ink:#12263f;--muted:#5b6b82;--line:#dbe4ef;--brand:#1560c4;--brand-soft:#e4eefb;--on-brand:#fff;--danger:#d3202f;--danger-soft:#fde8ea;--ok:#13804a;--ok-soft:#e1f4ea;--warn:#a36200;--warn-soft:#fdf0d5;--fd:'Prompt','Noto Sans Thai',system-ui,sans-serif;--fb:'Noto Sans Thai',system-ui,sans-serif;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d1520;--surface:#162232;--ink:#e8eef7;--muted:#9fb0c6;--line:#27384d;--brand:#6aa6f2;--brand-soft:#1b2d46;--on-brand:#071427;--danger:#ff6b76;--danger-soft:#3a1c22;--ok:#4cc88a;--ok-soft:#14352a;--warn:#f0b955;--warn-soft:#3a2d12;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0d1520;--surface:#162232;--ink:#e8eef7;--muted:#9fb0c6;--line:#27384d;--brand:#6aa6f2;--brand-soft:#1b2d46;--on-brand:#071427;--danger:#ff6b76;--danger-soft:#3a1c22;--ok:#4cc88a;--ok-soft:#14352a;--warn:#f0b955;--warn-soft:#3a2d12;color-scheme:dark}
+html,body{height:100%;margin:0}body{background:var(--bg);color:var(--ink);font-family:var(--fb);line-height:1.5;-webkit-text-size-adjust:100%}
+*{box-sizing:border-box}h1,h2,h3{font-family:var(--fd);margin:0;text-wrap:balance}button{font:inherit;color:inherit;cursor:pointer}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+<style>
+#app{max-width:480px;height:100%;margin:0 auto;display:flex;flex-direction:column;background:var(--bg);position:relative}
+.top{display:flex;align-items:center;gap:10px;padding:10px 16px;background:var(--surface);border-bottom:1px solid var(--line)}
+.logo{width:34px;height:34px;border-radius:10px;background:var(--brand);color:var(--on-brand);display:grid;place-items:center;flex:none}
+.top h1{font-size:1.05rem;line-height:1.1}.top small{color:var(--muted);font-size:.74rem;display:block}
+.live{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:.76rem;color:var(--ok);background:var(--ok-soft);padding:4px 10px;border-radius:99px;font-weight:600;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:currentColor;animation:pulse 1.8s infinite}
+@keyframes pulse{50%{opacity:.3}}
+#main{flex:1;overflow-y:auto;overflow-x:hidden;min-height:0}
+#view{padding:14px 16px 28px;display:flex;flex-direction:column;gap:14px}
+.nav{display:grid;grid-template-columns:repeat(5,1fr);background:var(--surface);border-top:1px solid var(--line)}
+.nav button{background:none;border:0;padding:8px 2px 9px;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:.72rem;color:var(--muted);position:relative}
+.nav button.on{color:var(--brand);font-weight:600}.nav button:focus-visible,button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+.nav .badge{position:absolute;top:5px;right:calc(50% - 20px);width:9px;height:9px;border-radius:50%;background:var(--danger)}
+svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px}
+.card h2{font-size:1rem;margin-bottom:8px}.muted{color:var(--muted);font-size:.85rem}.row{display:flex;gap:10px;align-items:center}.sp{justify-content:space-between}.wrap{flex-wrap:wrap}.g8{gap:8px}
+.btn{border:0;border-radius:12px;padding:12px 16px;font-weight:600;background:var(--brand);color:var(--on-brand);display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;text-decoration:none}
+.btn.sec{background:var(--brand-soft);color:var(--brand)}.btn.ghost{background:none;border:1px solid var(--line);color:var(--ink)}.btn.red{background:var(--danger);color:#fff}.btn.block{width:100%}.btn.sm{min-height:38px;padding:8px 12px;font-size:.88rem}.btn[disabled]{opacity:.5}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);border-radius:99px;padding:7px 13px;font-size:.88rem}
+.chip.on{background:var(--brand-soft);border-color:var(--brand);color:var(--brand);font-weight:600}
+.pill{font-size:.75rem;font-weight:600;border-radius:99px;padding:3px 10px;background:var(--brand-soft);color:var(--brand);white-space:nowrap}
+.pill.ok{background:var(--ok-soft);color:var(--ok)}.pill.red{background:var(--danger-soft);color:var(--danger)}.pill.warn{background:var(--warn-soft);color:var(--warn)}.pill.gray{background:var(--line);color:var(--muted)}
+label.f{display:flex;flex-direction:column;gap:5px;font-size:.85rem;font-weight:600}
+input,select,textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:11px 12px;width:100%;min-height:46px}
+textarea{min-height:70px;resize:vertical}.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.col{display:flex;flex-direction:column;gap:12px}
+.toast{position:absolute;left:16px;right:16px;bottom:78px;background:var(--ink);color:var(--bg);padding:11px 14px;border-radius:12px;font-size:.9rem;z-index:50;opacity:0;pointer-events:none;transition:opacity .2s}.toast.show{opacity:1}
+.ov{position:absolute;inset:0;background:rgba(5,12,22,.55);z-index:40;display:flex;align-items:flex-end}
+.sheet{background:var(--surface);width:100%;max-height:90%;overflow-y:auto;border-radius:20px 20px 0 0;padding:16px 16px 22px;display:flex;flex-direction:column;gap:12px}
+.sheet h2{font-size:1.1rem}.grab{width:42px;height:4px;border-radius:4px;background:var(--line);margin:-6px auto 2px}
+.empty{text-align:center;padding:26px 12px;color:var(--muted)}.empty h2{color:var(--ink);margin-bottom:6px}
+</style>
+<header class="top">
+  <div class="logo"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></div>
+  <div><h1>CareRide 24</h1><small>รถรับส่งผู้ป่วย ครบในแอพเดียว</small></div>
+  <div class="live"><span class="dot"></span><span id="liveTxt">เปิด 24 ชม.</span></div>
+</header>
+<div id="main"><div id="view"></div></div>
+<nav class="nav" id="nav"></nav>
+<div id="toast" class="toast" role="status"></div>
+<div id="sheetHost"></div>
+</div>
+
+<style>
+.hero{background:linear-gradient(135deg,var(--brand),#0b3f8a);color:#fff;border-radius:18px;padding:16px}
+.hero h2{font-size:1.25rem;margin-bottom:4px}.hero p{margin:0;opacity:.92;font-size:.9rem}.hero .chip{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.3);color:#fff;font-size:.78rem;padding:4px 10px}
+.sos{background:var(--danger);color:#fff;border:0;border-radius:18px;padding:16px;display:flex;gap:14px;align-items:center;text-align:left;width:100%}
+.sos .ring{width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.2);display:grid;place-items:center;flex:none}
+.sos b{font-family:var(--fd);font-size:1.15rem;display:block}.sos span{font-size:.85rem;opacity:.95}
+.svcs{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.svc{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;text-align:left;display:flex;flex-direction:column;gap:6px}
+.svc .ic{width:38px;height:38px;border-radius:11px;background:var(--brand-soft);color:var(--brand);display:grid;place-items:center}
+.svc b{font-size:.92rem;line-height:1.25}.svc span{font-size:.78rem;color:var(--muted);line-height:1.3}
+.svc.red .ic{background:var(--danger-soft);color:var(--danger)}
+.feat{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line);background:none;border-left:0;border-right:0;border-bottom:0;width:100%;text-align:left}
+.feat:first-of-type{border-top:0}.feat .ic{width:34px;height:34px;border-radius:10px;background:var(--brand-soft);color:var(--brand);display:grid;place-items:center;flex:none}
+.feat b{font-size:.92rem;display:block}.feat span{font-size:.8rem;color:var(--muted)}
+.trip{display:flex;flex-direction:column;gap:8px}
+.trip .big{font-family:var(--fd);font-size:1.5rem;color:var(--brand)}
+.bar{height:8px;border-radius:8px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:var(--brand);transition:width .6s}
+</style>
+<style>
+.steps{display:flex;gap:4px;margin-bottom:2px}.steps i{flex:1;height:5px;border-radius:5px;background:var(--line)}.steps i.on{background:var(--brand)}
+.opt{display:flex;gap:12px;align-items:flex-start;text-align:left;width:100%;background:var(--surface);border:1.5px solid var(--line);border-radius:14px;padding:12px}
+.opt.on{border-color:var(--brand);background:var(--brand-soft)}.opt .ic{width:36px;height:36px;border-radius:10px;background:var(--brand-soft);color:var(--brand);display:grid;place-items:center;flex:none}
+.opt.on .ic{background:var(--brand);color:var(--on-brand)}.opt b{display:block;font-size:.95rem}.opt span.d{font-size:.8rem;color:var(--muted);display:block}.opt .pr{margin-left:auto;font-weight:600;font-size:.82rem;white-space:nowrap;color:var(--brand)}
+.foot{position:sticky;bottom:0;background:var(--surface);border-top:1px solid var(--line);margin:0 -16px -28px;padding:10px 16px;display:flex;gap:10px;align-items:center;z-index:5}
+.foot .est{flex:1;line-height:1.2}.foot .est small{color:var(--muted);font-size:.72rem;display:block}.foot .est b{font-family:var(--fd);font-size:1.15rem}
+.warnbox{background:var(--warn-soft);color:var(--warn);border-radius:12px;padding:10px 12px;font-size:.84rem}
+.redbox{background:var(--danger-soft);color:var(--danger);border-radius:12px;padding:10px 12px;font-size:.88rem}
+.okbox{background:var(--ok-soft);color:var(--ok);border-radius:12px;padding:10px 12px;font-size:.88rem}
+.pl{display:flex;justify-content:space-between;gap:12px;font-size:.88rem;padding:5px 0}.pl.t{border-top:1px solid var(--line);margin-top:4px;padding-top:9px;font-weight:700;font-size:1.02rem}
+.chk{display:flex;gap:10px;align-items:flex-start;font-size:.9rem}.chk input{width:22px;min-height:22px;height:22px;flex:none;margin-top:2px}
+.mapwrap{border-radius:16px;overflow:hidden;border:1px solid var(--line);background:#e7eef5;position:relative}
+.gps{position:absolute;left:10px;top:10px;background:var(--surface);color:var(--ink);border-radius:12px;padding:7px 11px;box-shadow:0 2px 10px rgba(0,0,0,.2);font-size:.78rem;line-height:1.25;max-width:70%}
+.gps b{font-family:var(--fd);font-size:1.05rem;color:var(--brand);display:block}.gps .tag{display:inline-block;font-size:.66rem;font-weight:700;color:var(--ok);letter-spacing:.04em}
+.nu{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:.88rem}.nu:first-of-type{border-top:0}
+.mapwrap svg{display:block;width:100%;height:auto}
+.tl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.tl li{display:flex;gap:12px;padding:7px 0;position:relative;color:var(--muted);font-size:.9rem}
+.tl li::before{content:"";width:14px;height:14px;border-radius:50%;border:2px solid var(--line);background:var(--surface);flex:none;margin-top:4px;z-index:1}
+.tl li:not(:last-child)::after{content:"";position:absolute;left:6px;top:24px;bottom:-8px;width:2px;background:var(--line)}
+.tl li.done{color:var(--ink)}.tl li.done::before{background:var(--ok);border-color:var(--ok)}.tl li.cur{color:var(--brand);font-weight:600}.tl li.cur::before{border-color:var(--brand);background:var(--brand-soft);box-shadow:0 0 0 4px var(--brand-soft)}
+.msgs{display:flex;flex-direction:column;gap:8px;min-height:140px;max-height:42vh;overflow:auto}
+.m{max-width:82%;padding:8px 12px;border-radius:14px;font-size:.9rem}.m.me{align-self:flex-end;background:var(--brand);color:var(--on-brand)}.m.dp{align-self:flex-start;background:var(--bg);border:1px solid var(--line)}
+.star{background:none;border:0;font-size:2rem;color:var(--line);padding:2px 4px;line-height:1}.star.on{color:#f0a500}
+.fleet{display:grid;grid-template-columns:1fr 1fr;gap:8px}.unit{border:1px solid var(--line);border-radius:12px;padding:9px 10px;font-size:.82rem;background:var(--surface)}.unit b{font-family:var(--fd);display:block;font-size:.9rem}
+details.fa{border-top:1px solid var(--line);padding:10px 0}details.fa summary{font-weight:600;cursor:pointer}details.fa ol,details.fa ul{margin:8px 0 0;padding-left:20px;font-size:.88rem}
+</style>
+
+<script>
+(function(){
+'use strict';
+var $=function(s,r){return (r||document).querySelector(s)};
+var $$=function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))};
+var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
+var baht=function(n){return '฿'+Math.round(n).toLocaleString('en-US')};
+var KEY='careride24_v1';
+function load(){try{var v=localStorage.getItem(KEY);return v?JSON.parse(v):{}}catch(e){return {}}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+var S=Object.assign({patients:[],trips:[],profile:{},big:false,seq:1,pay:'cash'},load());
+S.profile=Object.assign({name:'',phone:'',emerg:'',rights:'self'},S.profile||{});
+
+/* ---------- ไอคอน ---------- */
+var IC={
+home:'<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>',
+plus:'<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M12 8v8M8 12h8"/>',
+pin:'<path d="M12 21s7-6.2 7-11a7 7 0 10-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>',
+siren:'<path d="M7 18v-6a5 5 0 0110 0v6"/><path d="M5 18h14v3H5z"/><path d="M12 2v2M4.5 5.5L6 7M19.5 5.5L18 7"/>',
+cal:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+swap:'<path d="M4 8h14l-4-4M20 16H6l4 4"/>',
+repeat:'<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 013-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 01-3 3H3"/>',
+pulse:'<path d="M3 12h4l2-5 4 10 2-5h6"/>',
+hosp:'<rect x="4" y="3" width="16" height="18" rx="1"/><path d="M12 8v6M9 11h6"/>',
+phone:'<path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z"/>',
+chat:'<path d="M4 5h16v11H9l-5 4z"/>',
+share:'<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.2 10.8l7.6-3.6M8.2 13.2l7.6 3.6"/>',
+check:'<path d="M5 12.5l4.5 4.5L19 7"/>',
+card:'<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18"/>',
+doc:'<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7"/>',
+shield:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+bed:'<path d="M3 18V7M3 14h18v4M21 14v-2a3 3 0 00-3-3h-7v5"/><circle cx="7" cy="11" r="1.5"/>',
+back:'<path d="M15 5l-7 7 7 7"/>',
+trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+board:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/>'
+};
+function ic(n){return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">'+(IC[n]||'')+'</svg>'}
+
+/* ---------- ข้อมูลหลัก ---------- */
+var AREAS=[
+{id:'pt',name:'ปทุมวัน / สยาม',lat:13.7466,lng:100.5347},{id:'ld',name:'ลาดพร้าว',lat:13.8160,lng:100.5610},
+{id:'bn',name:'บางนา',lat:13.6680,lng:100.6040},{id:'dm',name:'ดอนเมือง',lat:13.9130,lng:100.5900},
+{id:'tb',name:'ธนบุรี / บางกอกใหญ่',lat:13.7260,lng:100.4800},{id:'nb',name:'นนทบุรี',lat:13.8600,lng:100.5140},
+{id:'pth',name:'รังสิต / ปทุมธานี',lat:13.9900,lng:100.6150},{id:'sp',name:'สมุทรปราการ',lat:13.5990,lng:100.5960},
+{id:'bk',name:'บางเขน / หลักสี่',lat:13.8700,lng:100.5700},{id:'ph',name:'พญาไท / ราชเทวี',lat:13.7580,lng:100.5300},
+{id:'tl',name:'ตลิ่งชัน / ศาลายา',lat:13.7800,lng:100.4300},{id:'sk',name:'สุขุมวิท / พระโขนง',lat:13.7060,lng:100.6010}
+];
+var HOSP=[
+{id:'sir',name:'โรงพยาบาลศิริราช',tag:'รัฐ',lat:13.7587,lng:100.4857},
+{id:'chu',name:'โรงพยาบาลจุฬาลงกรณ์',tag:'รัฐ',lat:13.7324,lng:100.5342},
+{id:'rama',name:'โรงพยาบาลรามาธิบดี',tag:'รัฐ',lat:13.7650,lng:100.5256},
+{id:'raj',name:'โรงพยาบาลราชวิถี',tag:'รัฐ',lat:13.7646,lng:100.5300},
+{id:'pmk',name:'โรงพยาบาลพระมงกุฎเกล้า',tag:'รัฐ',lat:13.7650,lng:100.5340},
+{id:'vaj',name:'โรงพยาบาลวชิรพยาบาล',tag:'รัฐ',lat:13.7690,lng:100.5100},
+{id:'bgh',name:'โรงพยาบาลกรุงเทพ',tag:'เอกชน',lat:13.7506,lng:100.5848},
+{id:'bum',name:'โรงพยาบาลบำรุงราษฎร์',tag:'เอกชน',lat:13.7466,lng:100.5538},
+{id:'sam',name:'โรงพยาบาลสมิติเวช สุขุมวิท',tag:'เอกชน',lat:13.7340,lng:100.5800}
+];
+var SVC=[
+{id:'emerg',n:'ฉุกเฉิน / ด่วน',d:'ต้องการรถทันที จัดลำดับความสำคัญสูงสุด',ic:'siren',red:1},
+{id:'appt',n:'ไปพบแพทย์ / ตรวจตามนัด',d:'รับจากบ้านไปโรงพยาบาลหรือคลินิก',ic:'cal'},
+{id:'refer',n:'ย้ายโรงพยาบาล (Refer)',d:'ส่งต่อระหว่างโรงพยาบาลพร้อมทีมดูแล',ic:'swap'},
+{id:'home',n:'กลับบ้านหลังออกโรงพยาบาล',d:'รับจากเตียงส่งถึงบ้านอย่างปลอดภัย',ic:'home'},
+{id:'regular',n:'ไป-กลับประจำ',d:'ฟอกไต ฉายแสง กายภาพบำบัด',ic:'repeat'}
+];
+var VEH=[
+{id:'wc',n:'รถตู้วีลแชร์',s:'รถวีลแชร์',d:'ผู้ป่วยนั่งได้หรือใช้วีลแชร์ มีทางลาด/ลิฟต์ยกรถเข็น',base:600,km:22,crew:'พนักงานขับรถ + ผู้ช่วย 1 คน'},
+{id:'bls',n:'รถพยาบาลพื้นฐาน (BLS)',s:'รถ BLS',d:'รถเปลนอน มีเจ้าหน้าที่การแพทย์ฉุกเฉิน (EMT) ดูแลตลอดทาง',base:1200,km:30,crew:'พนักงานขับรถ + EMT'},
+{id:'als',n:'รถพยาบาลขั้นสูง (ALS)',s:'รถ ALS',d:'เครื่องวัดสัญญาณชีพ เครื่องช่วยหายใจ ยาฉุกเฉิน ทีมพยาบาล/เจ้าหน้าที่ขั้นสูง',base:3500,km:45,crew:'พนักงานขับรถ + พยาบาล + EMT'},
+{id:'icu',n:'รถพยาบาล ICU เคลื่อนที่',s:'รถ ICU',d:'สำหรับผู้ป่วยวิกฤต ใส่ท่อช่วยหายใจ ดูแลโดยทีมแพทย์/พยาบาลวิกฤต',base:6500,km:60,crew:'พนักงานขับรถ + พยาบาลวิกฤต + EMT'}
+];
+var EXTRAS=[
+{id:'o2',n:'ออกซิเจน',p:300},{id:'nurse',n:'พยาบาลวิชาชีพประจำรถ',p:800},{id:'doctor',n:'แพทย์ประจำรถ',p:3500},
+{id:'monitor',n:'เครื่องวัดสัญญาณชีพ / น้ำเกลือ',p:500},{id:'iso',n:'ชุดป้องกันการติดเชื้อ + ทำความสะอาดพิเศษ',p:600},{id:'lift',n:'ผู้ช่วยยกผู้ป่วยเพิ่ม 1 คน',p:400}
+];
+var CONDS=[['o2','ใช้ออกซิเจน'],['vent','ใช้เครื่องช่วยหายใจ'],['iv','ได้รับน้ำเกลือ/ยาทางหลอดเลือด'],['tube','มีสายให้อาหาร/สายสวน'],['iso','ต้องแยกโรค/ติดเชื้อ'],['dem','สมองเสื่อม/สับสน'],['obese','น้ำหนักเกิน 100 กก.']];
+var MOB={walk:'เดินได้',wheel:'นั่งวีลแชร์',bed:'นอนเปล / ติดเตียง'};
+var RIGHTS={self:'ชำระเอง',uc:'บัตรทอง (UC)',sso:'ประกันสังคม',gov:'ข้าราชการ / รัฐวิสาหกิจ',ins:'ประกันสุขภาพเอกชน'};
+var PAY={cash:'เงินสดปลายทาง',qr:'โอน/PromptPay',card:'บัตรเครดิต/เดบิต',claim:'เบิกตามสิทธิ์/บริษัทประกัน'};
+var STAGES=['รับคำขอแล้ว','กำลังจัดรถและทีมแพทย์','รถกำลังไปรับผู้ป่วย','รถถึงจุดรับแล้ว','กำลังนำส่งโรงพยาบาล','ถึงปลายทางเรียบร้อย'];
+var CREW=['คุณสมชาย ใจดี','คุณวิภา รักษ์สุข','คุณประเสริฐ มั่นคง','คุณนภา สว่างวงศ์','คุณธนากร พึ่งพา','คุณพิมพ์ใจ ศรีสวัสดิ์'];
+var PLATE=['1กข 2301','2กจ 4417','3ขม 8820','1ฒก 6034','4กต 1129','2ขข 7745','5กก 3362','1ญค 9908','3กม 2054','6ขร 5571','2ฎต 8136','1ธช 4290'];
+var FLEET=['wc','wc','wc','wc','bls','bls','bls','bls','als','als','als','icu'].map(function(t,i){return {code:(t==='wc'?'VAN':t.toUpperCase())+'-'+(i<9?'0':'')+(i+1),type:t,plate:PLATE[i],crew:CREW[i%CREW.length]}});
+
+/* ---------- สถานะแอพ ---------- */
+var tab='home',D=null,SH=null,E=null;
+function newDraft(){return {step:1,svc:'',when:'now',dt:'',round:false,wait:0,pt:{id:'',name:'',age:'',weight:'',mob:'walk',conds:[],note:''},savePt:true,reqName:S.profile.name||'',reqPhone:S.profile.phone||'',pickArea:'',pickAddr:'',destType:'hosp',hosp:'',destArea:'',destAddr:'',vehicle:'',extras:[],extrasAuto:false,comp:1,pay:S.pay||'cash',consent:false}}
+D=newDraft();
+function activeTrip(){return S.trips.filter(function(t){return t.status==='active'})[0]||null}
+function schedTrips(){return S.trips.filter(function(t){return t.status==='scheduled'})}
+
+/* ---------- คำนวณ ---------- */
+function rad(x){return x*Math.PI/180}
+function hav(a,b){var R=6371,dl=rad(b.lat-a.lat),dn=rad(b.lng-a.lng),x=Math.sin(dl/2)*Math.sin(dl/2)+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dn/2)*Math.sin(dn/2);return 2*R*Math.asin(Math.sqrt(x))}
+function pickPt(d){var a=AREAS.filter(function(x){return x.id===d.pickArea})[0];return a?{lat:a.lat,lng:a.lng,name:a.name}:null}
+function destPt(d){if(d.destType==='hosp'){var h=HOSP.filter(function(x){return x.id===d.hosp})[0];return h?{lat:h.lat,lng:h.lng,name:h.name}:null}var a=AREAS.filter(function(x){return x.id===d.destArea})[0];return a?{lat:a.lat+0.004,lng:a.lng+0.004,name:d.destAddr||a.name}:null}
+function distKm(d){var p=pickPt(d),q=destPt(d);if(!p||!q)return 0;return Math.max(2,Math.round(hav(p,q)*1.35*10)/10)}
+function depTime(d){if(d.when==='later'&&d.dt){var x=new Date(d.dt);if(!isNaN(x))return x}return new Date()}
+function isNight(dt){var h=dt.getHours();return h>=22||h<6}
+function recommend(d){var c=d.pt.conds,m=d.pt.mob;if(c.indexOf('vent')>=0)return 'icu';if(d.svc==='emerg'||(m==='bed'&&(c.indexOf('o2')>=0||c.indexOf('iv')>=0)))return 'als';if(m==='bed')return 'bls';return 'wc'}
+function calc(d){
+  var v=VEH.filter(function(x){return x.id===d.vehicle})[0];if(!v)return null;
+  var km=distKm(d),lines=[],core=v.base+v.km*km;
+  lines.push({l:'ค่าเปิดบริการ '+v.s,a:v.base});lines.push({l:'ค่าระยะทาง '+km+' กม. × '+v.km+' บาท',a:v.km*km});
+  if(d.round){var r=core*0.8;core+=r;lines.push({l:'เที่ยวกลับ (ลด 20%)',a:r});if(d.wait>0)lines.push({l:'ค่ารอรับกลับ '+d.wait+' ชม. × 300',a:d.wait*300})}
+  var ex=0;d.extras.forEach(function(id){var e=EXTRAS.filter(function(x){return x.id===id})[0];if(e){ex+=e.p;lines.push({l:e.n,a:e.p})}});
+  var sub=core+ex+(d.round?d.wait*300:0),night=isNight(depTime(d));
+  if(night){var n=core*0.15;sub+=n;lines.push({l:'ค่าบริการช่วงกลางคืน (22:00-06:00) +15%',a:n})}
+  return {lines:lines,total:Math.ceil(sub/10)*10,km:km,night:night,veh:v};
+}
+
+/* ---------- ฟลีต ---------- */
+function unitStatus(i){var h=new Date().getHours(),k=(i*7+h*3)%10;return k<5?'free':k<7?'pick':k<9?'trans':'maint'}
+var UST={free:['ว่าง','ok'],pick:['กำลังไปรับ','warn'],trans:['กำลังนำส่ง',''],maint:['ซ่อมบำรุง','gray']};
+function freeCount(){var n=0;FLEET.forEach(function(u,i){if(unitStatus(i)==='free')n++});return n}
+function seedRand(n){var x=Math.sin(n*9301+49297)*233280;return x-Math.floor(x)}
+/* รถว่างรอบจุดรับ เรียงจากใกล้ไปไกล (ตำแหน่งจำลอง คงที่ตามพื้นที่และชั่วโมง) */
+function nearUnits(d,type){
+  var pk=pickPt(d);if(!pk)return [];
+  var h=new Date().getHours(),salt=AREAS.map(function(a){return a.id}).indexOf(d.pickArea)+1;
+  return FLEET.map(function(u,i){
+    var a=seedRand(i*13+salt*7+h)*Math.PI*2,r=0.006+seedRand(i*29+salt*3+h+1)*0.05;
+    var pos={lat:pk.lat+Math.sin(a)*r*0.9,lng:pk.lng+Math.cos(a)*r},km=Math.max(0.5,Math.round(hav(pos,pk)*1.35*10)/10);
+    return {u:u,i:i,pos:pos,km:km,min:Math.max(2,Math.round(km*2.2)),st:unitStatus(i)};
+  }).filter(function(x){return x.st==='free'&&(!type||x.u.type===type)}).sort(function(a,b){return a.km-b.km});
+}
+function assignUnit(type,d){
+  var n=nearUnits(d,type)[0];
+  if(!n){var idx=-1;FLEET.forEach(function(u,i){if(idx<0&&u.type===type)idx=i});var pk=pickPt(d),a=seedRand(idx+5)*Math.PI*2;n={u:FLEET[idx],i:idx,pos:{lat:pk.lat+Math.sin(a)*0.03,lng:pk.lng+Math.cos(a)*0.03}};n.km=Math.max(0.5,Math.round(hav(n.pos,pk)*1.35*10)/10)}
+  return {code:n.u.code,plate:n.u.plate,crew:n.u.crew,idx:n.i,pos:n.pos,km:n.km};
+}
+function mapBg(){
+  return '<rect width="360" height="240" fill="#e7eef5"/><path d="M-10 190 C80 170 140 215 230 190 S340 160 380 175" stroke="#bcd7ef" stroke-width="22" fill="none"/>'
+  +[40,100,160,220,280,330].map(function(x){return '<line x1="'+x+'" y1="0" x2="'+x+'" y2="240" stroke="#fff" stroke-width="5"/>'}).join('')+[30,85,140,200].map(function(y){return '<line x1="0" y1="'+y+'" x2="360" y2="'+y+'" stroke="#fff" stroke-width="5"/>'}).join('');
+}
+/* แผนที่ GPS ก่อนเรียกรถ: จุดรับ + รถว่างใกล้เคียง */
+function nearMap(d,list){
+  var pk=pickPt(d),pts=[pk].concat(list.map(function(x){return x.pos})),la=pts.map(function(p){return p.lat}),ln=pts.map(function(p){return p.lng});
+  var mnA=Math.min.apply(null,la),mxA=Math.max.apply(null,la),mnN=Math.min.apply(null,ln),mxN=Math.max.apply(null,ln);
+  var sa=Math.max(mxA-mnA,0.02),sn=Math.max(mxN-mnN,0.02),W=360,H=240,pad=48,s=Math.min((W-2*pad)/sn,(H-2*pad)/sa),cA=(mnA+mxA)/2,cN=(mnN+mxN)/2;
+  var f=function(p){return {x:W/2+(p.lng-cN)*s,y:H/2-(p.lat-cA)*s}},P=f(pk),o='<svg viewBox="0 0 360 240" role="img" aria-label="แผนที่รถว่างใกล้จุดรับ">'+mapBg();
+  list.forEach(function(x,k){
+    var q=f(x.pos);
+    if(k===0){o+='<path d="M'+q.x.toFixed(1)+','+q.y.toFixed(1)+' L'+P.x.toFixed(1)+','+q.y.toFixed(1)+' L'+P.x.toFixed(1)+','+P.y.toFixed(1)+'" stroke="#1560c4" stroke-width="4" fill="none" stroke-dasharray="3 7" stroke-linecap="round"/>'}
+  });
+  for(var k=list.length-1;k>=0;k--){
+    var x=list[k],q=f(x.pos);
+    if(k===0){
+      var lx=Math.max(70,Math.min(290,q.x)),up=q.y<=P.y,ly=up?Math.max(16,q.y-26):Math.min(228,q.y+32),t=x.km+' กม. · '+x.min+' นาที';
+      o+='<circle cx="'+q.x.toFixed(1)+'" cy="'+q.y.toFixed(1)+'" r="17" fill="#1560c4" opacity=".2"/><circle cx="'+q.x.toFixed(1)+'" cy="'+q.y.toFixed(1)+'" r="11" fill="#1560c4" stroke="#fff" stroke-width="2.5"/><path d="M'+q.x.toFixed(1)+' '+(q.y-5).toFixed(1)+'v10M'+(q.x-5).toFixed(1)+' '+q.y.toFixed(1)+'h10" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>'
+      +'<rect x="'+(lx-52)+'" y="'+(ly-11)+'" width="104" height="20" rx="10" fill="#12263f"/><text x="'+lx+'" y="'+(ly+3)+'" font-size="10.5" text-anchor="middle" fill="#fff" font-weight="600">'+t+'</text>';
+    }else{o+='<circle cx="'+q.x.toFixed(1)+'" cy="'+q.y.toFixed(1)+'" r="7" fill="#6f8db3" stroke="#fff" stroke-width="2"/><path d="M'+q.x.toFixed(1)+' '+(q.y-3).toFixed(1)+'v6M'+(q.x-3).toFixed(1)+' '+q.y.toFixed(1)+'h6" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>'}
+  }
+  o+='<circle cx="'+P.x.toFixed(1)+'" cy="'+P.y.toFixed(1)+'" r="9" fill="#13804a" stroke="#fff" stroke-width="2.5"/><text x="'+P.x.toFixed(1)+'" y="'+((list[0]&&f(list[0].pos).y<=P.y?P.y+23:P.y-15)).toFixed(1)+'" font-size="10" text-anchor="middle" fill="#12263f" font-weight="700">จุดรับ</text></svg>';
+  return o;
+}
+function gpsInfo(t,s){
+  var pk=t.pickKm||Math.round(t.pickMin/2.2*10)/10;
+  if(s.i<2)return {l:'รถที่ใกล้ที่สุดอยู่ห่าง',km:pk,min:t.pickMin};
+  if(s.i===2)return {l:'รถกำลังมาหาคุณ เหลือ',km:Math.round(pk*(1-s.p)*10)/10,min:etaMin(t,s)};
+  if(s.i===3)return {l:'รถถึงจุดรับแล้ว',km:0,min:0};
+  if(s.i===4)return {l:'ถึงโรงพยาบาล เหลือ',km:Math.round(t.km*(1-s.p)*10)/10,min:etaMin(t,s)};
+  return {l:'ถึงปลายทางแล้ว',km:0,min:0};
+}
+function gpsHtml(t,s){var g=gpsInfo(t,s);return '<span class="tag">● GPS สด</span><br>'+g.l+'<b>'+g.km+' กม. · '+(g.min?g.min+' นาที':'ถึงแล้ว')+'</b>'}
+
+/* ---------- จำลองเส้นทาง ---------- */
+function pickDur(t){return t.svc==='emerg'?12:18}
+function transDur(t){return t.svc==='emerg'?16:24}
+function durs(t){return [3,5,pickDur(t),5,transDur(t)]}
+function sim(t){var e=(Date.now()-t.t0)/1000+(t.skip||0),d=durs(t),acc=0;for(var i=0;i<d.length;i++){if(e<acc+d[i])return {i:i,p:(e-acc)/d[i],e:e};acc+=d[i]}return {i:5,p:1,e:e}}
+function stageStart(t,i){var d=durs(t),a=0;for(var k=0;k<i;k++)a+=d[k];return a}
+function geo(t){
+  var A=t.base,P=t.pickup,Q=t.dest,la=[A.lat,P.lat,Q.lat],ln=[A.lng,P.lng,Q.lng];
+  var mnA=Math.min.apply(null,la),mxA=Math.max.apply(null,la),mnN=Math.min.apply(null,ln),mxN=Math.max.apply(null,ln);
+  var sa=Math.max(mxA-mnA,0.02),sn=Math.max(mxN-mnN,0.02),W=360,H=240,pad=46,s=Math.min((W-2*pad)/sn,(H-2*pad)/sa),cA=(mnA+mxA)/2,cN=(mnN+mxN)/2;
+  var f=function(p){return {x:W/2+(p.lng-cN)*s,y:H/2-(p.lat-cA)*s}};
+  var a=f(A),p=f(P),q=f(Q);
+  return {A:a,P:p,Q:q,r1:[a,{x:p.x,y:a.y},p],r2:[p,{x:p.x,y:q.y},q]};
+}
+function polyPt(pts,t){var L=[],tot=0,i;for(i=0;i<pts.length-1;i++){var l=Math.hypot(pts[i+1].x-pts[i].x,pts[i+1].y-pts[i].y);L.push(l);tot+=l}var d=t*tot;for(i=0;i<L.length;i++){if(d<=L[i]||i===L.length-1){var k=L[i]?Math.min(1,d/L[i]):1;return {x:pts[i].x+(pts[i+1].x-pts[i].x)*k,y:pts[i].y+(pts[i+1].y-pts[i].y)*k}}d-=L[i]}return pts[pts.length-1]}
+function vehPos(t,s){var g=geo(t);if(s.i<2)return g.A;if(s.i===2)return polyPt(g.r1,s.p);if(s.i===3)return g.P;if(s.i===4)return polyPt(g.r2,s.p);return g.Q}
+function etaMin(t,s){if(s.i<2)return t.pickMin;if(s.i===2)return Math.max(1,Math.ceil((1-s.p)*t.pickMin));if(s.i===3)return 0;if(s.i===4)return Math.max(1,Math.ceil((1-s.p)*t.transMin));return 0}
+function clock(d){return d.toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'})}
+function fmtDate(ts){return new Date(ts).toLocaleString('th-TH',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}
+function liveText(t){
+  var s=sim(t);if(t.status!=='active')return '';
+  if(s.i<2)return STAGES[s.i];
+  if(s.i===2)return 'รถจะถึงจุดรับใน '+etaMin(t,s)+' นาที';
+  if(s.i===3)return 'รถถึงจุดรับแล้ว';
+  if(s.i===4)return 'ถึงโรงพยาบาลใน '+etaMin(t,s)+' นาที';
+  return STAGES[5];
+}
+
+/* ---------- ตัวช่วย UI ---------- */
+function toast(m){var t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(function(){t.classList.remove('show')},2400)}
+function openSheet(html){SH=true;$('#sheetHost').innerHTML='<div class="ov" data-act="ovclose"><div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>'+html+'</div></div>'}
+function closeSheet(){SH=null;$('#sheetHost').innerHTML=''}
+function copyText(txt,label){
+  var done=function(){toast(label||'คัดลอกแล้ว')};
+  try{navigator.clipboard.writeText(txt).then(done,function(){manual(txt)})}catch(e){manual(txt)}
+  function manual(x){openSheet('<h2>คัดลอกข้อความนี้</h2><textarea readonly rows="6" id="cp">'+esc(x)+'</textarea><button class="btn block" data-act="close">ปิด</button>');setTimeout(function(){var a=$('#cp');if(a){a.focus();a.select()}},50)}
+}
+function getRoot(path){var r=path.split('.');var k=r.shift();var o=k==='S'?S:k==='E'?E:D;return {o:o,keys:r,top:k}}
+function setPath(path,val){var r=getRoot(path),o=r.o,ks=r.keys;for(var i=0;i<ks.length-1;i++)o=o[ks[i]];o[ks[ks.length-1]]=val;if(r.top==='S')save()}
+function getPath(path){var r=getRoot(path),o=r.o;r.keys.forEach(function(k){o=o?o[k]:undefined});return o}
+function inp(label,path,opt){opt=opt||{};var v=getPath(path);return '<label class="f">'+label+'<input id="f_'+path.replace(/\W/g,'_')+'" data-bind="'+path+'" type="'+(opt.type||'text')+'" value="'+esc(v)+'" '+(opt.ph?'placeholder="'+esc(opt.ph)+'"':'')+(opt.inputmode?' inputmode="'+opt.inputmode+'"':'')+(opt.autocomplete?' autocomplete="'+opt.autocomplete+'"':'')+'></label>'}
+function sel(label,path,opts,ph){var v=getPath(path);return '<label class="f">'+label+'<select data-bind="'+path+'" data-re="1">'+(ph?'<option value="">'+ph+'</option>':'')+opts.map(function(o){return '<option value="'+o[0]+'"'+(String(v)===String(o[0])?' selected':'')+'>'+esc(o[1])+'</option>'}).join('')+'</select></label>'}
+function tog(arr,val){var i=arr.indexOf(val);if(i>=0)arr.splice(i,1);else arr.push(val)}
+
+/* ---------- หน้า: หน้าแรก ---------- */
+function vHome(){
+  var h=new Date().getHours(),g=h<5?'สวัสดีตอนดึก':h<12?'สวัสดีตอนเช้า':h<17?'สวัสดีตอนบ่าย':h<20?'สวัสดีตอนเย็น':'สวัสดีตอนค่ำ',n=S.profile.name?' คุณ'+esc(S.profile.name):'';
+  var t=activeTrip(),sc=schedTrips(),free=freeCount();
+  var out='<section class="hero"><h2>'+g+n+'</h2><p>เรียกรถรับส่งผู้ป่วยได้ทุกวัน ทุกเวลา ไม่มีวันหยุด</p><div class="row wrap g8" style="margin-top:10px"><span class="chip"><span class="dot"></span>ทีมพร้อมรับงาน</span><span class="chip" id="hClock">'+clock(new Date())+' น.</span><span class="chip">รถว่างใกล้คุณ '+free+' คัน*</span></div></section>';
+  out+='<button class="sos" data-act="sos"><span class="ring">'+ic('siren').replace('class="i"','class="i" style="width:30px;height:30px"')+'</span><span><b>ฉุกเฉิน กดที่นี่</b><span>หมดสติ หายใจลำบาก เจ็บหน้าอก ชัก เลือดออกมาก</span></span></button>';
+  if(t)out+=tripCard(t);
+  sc.forEach(function(x){out+='<div class="card"><div class="row sp"><b>นัดหมายล่วงหน้า</b><span class="pill warn">รอถึงเวลา</span></div><div class="muted" style="margin:4px 0 8px">'+fmtDate(x.when)+' · '+esc(x.pickup.name)+' → '+esc(x.dest.name)+'</div><button class="btn sec sm" data-act="viewtrip" data-id="'+x.id+'">ดูรายละเอียด</button></div>'});
+  out+='<div><h2 style="margin:0 0 10px;font-size:1.05rem">เลือกบริการ</h2><div class="svcs">'+SVC.map(function(s){return '<button class="svc'+(s.red?' red':'')+'" data-act="startsvc" data-id="'+s.id+'"><span class="ic">'+ic(s.ic)+'</span><b>'+s.n+'</b><span>'+s.d+'</span></button>'}).join('')+'<button class="svc" data-act="firstaid"><span class="ic">'+ic('pulse')+'</span><b>ปฐมพยาบาลเบื้องต้น</b><span>CPR สำลัก อัมพาต แผลไหม้ ชัก</span></button></div></div>';
+  out+='<div class="card"><h2>ครบในแอพเดียว</h2>'+[['plus','จองรถภายใน 5 ขั้นตอน','เลือกรถ ทีมดูแล และดูราคาก่อนยืนยัน','book'],['pin','ติดตามรถแบบสด','เห็นตำแหน่งรถ เวลาถึง และคุยกับศูนย์สั่งการ','track'],['card','ชำระเงิน ใบเสร็จ สิทธิ์เบิก','เงินสด โอน บัตร หรือเบิกตามสิทธิ์','hist'],['user','ข้อมูลผู้ป่วยที่บันทึกไว้','โรคประจำตัว อุปกรณ์ที่ต้องใช้ ผู้ติดต่อฉุกเฉิน','me'],['board','ศูนย์สั่งการตัวอย่าง','ดูกะทำงาน 3 ผลัดและสถานะรถทั้งหมด','ops']].map(function(f){return '<button class="feat" data-act="go" data-id="'+f[3]+'"><span class="ic">'+ic(f[0])+'</span><span><b>'+f[1]+'</b><span>'+f[2]+'</span></span></button>'}).join('')+'</div>';
+  out+='<div><h2 style="margin:0 0 8px;font-size:1.05rem">ไปโรงพยาบาลยอดนิยม</h2><div class="row wrap g8">'+HOSP.slice(0,6).map(function(x){return '<button class="chip" data-act="starthosp" data-id="'+x.id+'">'+ic('hosp').replace('class="i"','class="i" style="width:16px;height:16px"')+x.name.replace('โรงพยาบาล','รพ.')+'</button>'}).join('')+'</div></div>';
+  out+='<p class="muted" style="font-size:.76rem;margin:0">*ต้นแบบแอพ: จำนวนรถ ราคา ทีมงาน และตำแหน่งรถเป็นข้อมูลจำลองเพื่อสาธิตการใช้งาน ยังไม่ได้เชื่อมต่อบริการจริง กรณีฉุกเฉินจริงโทร 1669 (ศูนย์รับแจ้งเหตุและสั่งการ สถาบันการแพทย์ฉุกเฉินแห่งชาติ)</p>';
+  return out;
+}
+function tripCard(t){
+  var s=sim(t),pct=Math.min(100,Math.round(((s.i+(s.i<5?s.p:0))/5)*100));
+  return '<div class="card trip" style="border-color:var(--brand)"><div class="row sp"><b>งานที่กำลังดำเนินการ</b><span class="pill">'+esc(t.code)+'</span></div><div class="big" data-live="'+t.id+'">'+esc(liveText(t))+'</div><div class="bar"><i data-livebar="'+t.id+'" style="width:'+pct+'%"></i></div><div class="muted">'+esc(t.pickup.name)+' → '+esc(t.dest.name)+'</div><button class="btn block" data-act="go" data-id="track">'+ic('pin')+'ติดตามรถ</button></div>';
+}
+
+/* ---------- หน้า: จองรถ ---------- */
+var STEPT=['เลือกบริการ','ข้อมูลผู้ป่วย','เส้นทาง','รถและทีมดูแล','สรุปและยืนยัน'];
+function vBook(){
+  var d=D,out='<div class="steps">'+[1,2,3,4,5].map(function(i){return '<i class="'+(i<=d.step?'on':'')+'"></i>'}).join('')+'</div><div class="row sp"><h2 style="font-size:1.15rem">'+d.step+'. '+STEPT[d.step-1]+'</h2><span class="muted">ขั้นที่ '+d.step+'/5</span></div>';
+  if(d.step===1)out+=b1();else if(d.step===2)out+=b2();else if(d.step===3)out+=b3();else if(d.step===4)out+=b4();else out+=b5();
+  var c=calc(d);
+  out+='<div class="foot">'+(d.step>1?'<button class="btn ghost" data-act="prev" aria-label="ย้อนกลับ">'+ic('back')+'</button>':'')+(c&&d.step>=4?'<div class="est"><small>ค่าบริการโดยประมาณ</small><b>'+baht(c.total)+'</b></div>':'<div class="est"></div>')+(d.step<5?'<button class="btn" data-act="next">ถัดไป</button>':'<button class="btn red" data-act="confirm">'+ic('check')+'ยืนยันเรียกรถ</button>')+'</div>';
+  return out;
+}
+function b1(){
+  var d=D,o=SVC.map(function(s){return '<button class="opt'+(d.svc===s.id?' on':'')+'" data-act="pick" data-k="svc" data-v="'+s.id+'"><span class="ic">'+ic(s.ic)+'</span><span><b>'+s.n+'</b><span class="d">'+s.d+'</span></span></button>'}).join('');
+  if(d.svc==='emerg')o+='<div class="redbox"><b>ถ้าผู้ป่วยหมดสติหรือหายใจผิดปกติ ให้โทร 1669 ทันที</b><br>บริการฉุกเฉินของรัฐไม่มีค่าใช้จ่ายในการเรียกรถ ส่วนรถเอกชนในแอพนี้เหมาะกับกรณีที่ต้องการทีมและโรงพยาบาลเฉพาะ</div><a class="btn red block" href="tel:1669">'+ic('phone')+'โทร 1669</a>';
+  o+='<div class="card col"><b>เวลารับผู้ป่วย</b><div class="row g8"><button class="chip'+(d.when==='now'?' on':'')+'" data-act="pick" data-k="when" data-v="now">ตอนนี้</button><button class="chip'+(d.when==='later'?' on':'')+'" data-act="pick" data-k="when" data-v="later">นัดล่วงหน้า</button></div>'+(d.when==='later'?inp('วันและเวลา','D.dt',{type:'datetime-local'}):'')+'<label class="chk"><input type="checkbox" data-chk="D.round"'+(d.round?' checked':'')+'><span>ไป-กลับ (ลดค่าเที่ยวกลับ 20%)</span></label>'+(d.round?sel('รอรับกลับ','D.wait',[[0,'ไม่รอ (นัดรับกลับภายหลัง)'],[1,'รอ 1 ชั่วโมง'],[2,'รอ 2 ชั่วโมง'],[3,'รอ 3 ชั่วโมง'],[4,'รอ 4 ชั่วโมง']]):'')+'</div>';
+  return '<div class="col">'+o+'</div>';
+}
+function b2(){
+  var d=D,sv=S.patients.length?'<div class="col"><b style="font-size:.9rem">เลือกผู้ป่วยที่บันทึกไว้</b><div class="row wrap g8">'+S.patients.map(function(p){return '<button class="chip'+(d.pt.id===p.id?' on':'')+'" data-act="usept" data-id="'+p.id+'">'+esc(p.name)+'</button>'}).join('')+'<button class="chip" data-act="newpt">+ ผู้ป่วยใหม่</button></div></div>':'';
+  return '<div class="col">'+sv+'<div class="card col">'+inp('ชื่อ-นามสกุลผู้ป่วย','D.pt.name',{autocomplete:'off'})+'<div class="grid2">'+inp('อายุ (ปี)','D.pt.age',{type:'number',inputmode:'numeric'})+inp('น้ำหนัก (กก.)','D.pt.weight',{type:'number',inputmode:'numeric'})+'</div><div class="col"><b style="font-size:.85rem">การเคลื่อนย้าย</b><div class="row wrap g8">'+Object.keys(MOB).map(function(k){return '<button class="chip'+(d.pt.mob===k?' on':'')+'" data-act="mob" data-v="'+k+'">'+MOB[k]+'</button>'}).join('')+'</div></div><div class="col"><b style="font-size:.85rem">อุปกรณ์/อาการที่ทีมควรทราบ</b><div class="row wrap g8">'+CONDS.map(function(c){return '<button class="chip'+(d.pt.conds.indexOf(c[0])>=0?' on':'')+'" data-act="cond" data-v="'+c[0]+'">'+c[1]+'</button>'}).join('')+'</div></div><label class="f">โรคประจำตัว / แพ้ยา / หมายเหตุ<textarea data-bind="D.pt.note">'+esc(d.pt.note)+'</textarea></label><label class="chk"><input type="checkbox" data-chk="D.savePt"'+(d.savePt?' checked':'')+'><span>บันทึกข้อมูลผู้ป่วยไว้ใช้ครั้งหน้า</span></label></div><div class="card col"><b>ผู้ติดต่อ (คนที่จะรับสายจากทีมรถ)</b>'+inp('ชื่อ','D.reqName')+inp('เบอร์โทร','D.reqPhone',{type:'tel',inputmode:'tel'})+'</div></div>';
+}
+function b3(){
+  var d=D,km=distKm(d),dep=depTime(d);
+  var nu=d.pickArea?nearUnits(d):[],near='';
+  if(nu.length){var top=nu.slice(0,6),n0=nu[0];
+    near='<div class="card col"><div class="row sp"><b>รถว่างใกล้จุดรับ</b><span class="pill ok">'+nu.length+' คันว่าง</span></div><div class="mapwrap">'+nearMap(d,top)+'<div class="gps"><span class="tag">● GPS</span><br>รถที่ใกล้ที่สุด<b>'+n0.km+' กม. · '+n0.min+' นาที</b></div></div><div>'+nu.slice(0,3).map(function(x,k){var v=VEH.filter(function(y){return y.id===x.u.type})[0];return '<div class="nu"><span><b>'+x.u.code+'</b> <span class="muted">'+v.s+(k===0?' · ใกล้สุด':'')+'</span></span><span><b>'+x.km+' กม.</b> · '+x.min+' นาที</span></div>'}).join('')+'</div><p class="muted" style="margin:0;font-size:.76rem">ตำแหน่งรถเป็นข้อมูลจำลอง เวลาประเมินจากความเร็วเฉลี่ยในเมือง</p></div>';
+  }else if(d.pickArea)near='<div class="warnbox">ตอนนี้ไม่มีรถว่างใกล้จุดรับ ศูนย์สั่งการจะจัดรถจากพื้นที่ใกล้เคียงให้</div>';
+  return '<div class="col"><div class="card col"><b>จุดรับผู้ป่วย</b>'+sel('พื้นที่','D.pickArea',AREAS.map(function(a){return [a.id,a.name]}),'เลือกพื้นที่')+inp('ที่อยู่ / จุดสังเกต','D.pickAddr',{ph:'เช่น บ้านเลขที่ ซอย ชั้น/เตียง/ตึก'})+'<button class="btn sec sm" data-act="mypos" style="align-self:flex-start">'+ic('pin')+'ใช้ตำแหน่งตัวอย่างของฉัน</button></div>'+near+'<div class="card col"><b>ปลายทาง</b><div class="row g8"><button class="chip'+(d.destType==='hosp'?' on':'')+'" data-act="pick" data-k="destType" data-v="hosp">โรงพยาบาลในรายการ</button><button class="chip'+(d.destType==='custom'?' on':'')+'" data-act="pick" data-k="destType" data-v="custom">ที่อื่น</button></div>'+(d.destType==='hosp'?sel('โรงพยาบาล','D.hosp',HOSP.map(function(h){return [h.id,h.name+' ('+h.tag+')']}),'เลือกโรงพยาบาล'):sel('พื้นที่ปลายทาง','D.destArea',AREAS.map(function(a){return [a.id,a.name]}),'เลือกพื้นที่')+inp('ที่อยู่ / ชื่อสถานที่','D.destAddr'))+'</div>'+(km?'<div class="okbox">ระยะทางโดยประมาณ <b>'+km+' กม.</b> · เวลาเดินทางราว '+Math.max(8,Math.round(km*2.2))+' นาที</div>':'')+(isNight(dep)?'<div class="warnbox">เวลารับอยู่ในช่วง 22:00-06:00 ค่าบริการเพิ่ม 15% ทีมกะดึกพร้อมให้บริการเช่นเดิม</div>':'')+'<p class="muted" style="margin:0;font-size:.76rem">ตำแหน่งและระยะทางเป็นค่าประมาณจากพื้นที่ที่เลือก</p></div>';
+}
+function b4(){
+  var d=D;if(!d.vehicle)d.vehicle=recommend(d);
+  if(!d.extrasAuto){d.extrasAuto=true;var c=d.pt.conds;if(c.indexOf('o2')>=0&&d.extras.indexOf('o2')<0)d.extras.push('o2');if(c.indexOf('iso')>=0&&d.extras.indexOf('iso')<0)d.extras.push('iso');if(c.indexOf('obese')>=0&&d.extras.indexOf('lift')<0)d.extras.push('lift');if((c.indexOf('vent')>=0||d.svc==='emerg')&&d.extras.indexOf('monitor')<0)d.extras.push('monitor')}
+  var rec=recommend(d);
+  var vs=VEH.map(function(v){var km=distKm(d),p=v.base+v.km*km,nn=nearUnits(d,v.id)[0];return '<button class="opt'+(d.vehicle===v.id?' on':'')+'" data-act="pick" data-k="vehicle" data-v="'+v.id+'"><span class="ic">'+ic(v.id==='wc'?'user':'bed')+'</span><span><b>'+v.n+(rec===v.id?' <span class="pill ok">แนะนำ</span>':'')+'</b><span class="d">'+v.d+'</span><span class="d">ทีม: '+v.crew+'</span><span class="d" style="color:'+(nn?'var(--ok)':'var(--warn)')+';font-weight:600">'+(nn?'รถใกล้สุด '+nn.km+' กม. · ถึงใน '+nn.min+' นาที':'ยังไม่มีรถว่างใกล้ ๆ รอจัดรถ')+'</span></span><span class="pr">'+baht(p)+'</span></button>'}).join('');
+  var ex=EXTRAS.map(function(e){return '<button class="chip'+(d.extras.indexOf(e.id)>=0?' on':'')+'" data-act="extra" data-v="'+e.id+'">'+e.n+' +'+baht(e.p)+'</button>'}).join('');
+  return '<div class="col"><div class="muted">เลือกรถให้เหมาะกับอาการ ระบบแนะนำจากข้อมูลผู้ป่วยที่กรอกไว้</div>'+vs+'<div class="card col"><b>บริการเสริม</b><div class="row wrap g8">'+ex+'</div></div><div class="card"><div class="row sp"><b>ญาติที่ร่วมเดินทาง</b><div class="row g8"><button class="btn ghost sm" data-act="comp" data-v="-1" aria-label="ลด">−</button><b id="compN" style="min-width:20px;text-align:center">'+d.comp+'</b><button class="btn ghost sm" data-act="comp" data-v="1" aria-label="เพิ่ม">+</button></div></div><div class="muted">ร่วมเดินทางได้ 2 คนโดยไม่คิดค่าบริการเพิ่ม</div></div></div>';
+}
+function b5(){
+  var d=D,c=calc(d),p=d.pt,dp=depTime(d),pk=pickPt(d),ds=destPt(d);
+  var rows=c.lines.map(function(l){return '<div class="pl"><span>'+esc(l.l)+'</span><span>'+baht(l.a)+'</span></div>'}).join('');
+  var pay=Object.keys(PAY).map(function(k){return '<button class="chip'+(d.pay===k?' on':'')+'" data-act="pick" data-k="pay" data-v="'+k+'">'+PAY[k]+'</button>'}).join('');
+  return '<div class="col"><div class="card col"><div class="row sp"><b>'+esc(p.name)+'</b><span class="pill">'+MOB[p.mob]+'</span></div><div class="muted">อายุ '+esc(p.age||'-')+' ปี · '+esc(p.weight||'-')+' กก.'+(p.conds.length?' · '+p.conds.map(function(k){return CONDS.filter(function(c){return c[0]===k})[0][1]}).join(', '):'')+'</div><hr style="border:0;border-top:1px solid var(--line);width:100%;margin:2px 0"><div><span class="muted">รับ ('+(d.when==='now'?'ตอนนี้':fmtDate(dp.getTime()))+')</span><br><b>'+esc(pk.name)+'</b>'+(d.pickAddr?'<br><span class="muted">'+esc(d.pickAddr)+'</span>':'')+'</div><div><span class="muted">ส่ง</span><br><b>'+esc(ds.name)+'</b></div><div class="muted">'+c.veh.n+' · '+c.km+' กม.'+(d.round?' · ไป-กลับ':'')+' · ญาติ '+d.comp+' คน</div></div><div class="card"><h2>ค่าบริการโดยประมาณ</h2>'+rows+'<div class="pl t"><span>รวม</span><span>'+baht(c.total)+'</span></div><div class="muted" style="font-size:.76rem">ราคาสุดท้ายอาจเปลี่ยนตามระยะทางจริงและค่าทางด่วน (ถ้ามี)</div></div><div class="card col"><b>วิธีชำระเงิน</b><div class="row wrap g8">'+pay+'</div>'+(d.pay==='claim'?'<div class="warnbox">สิทธิ์ของผู้ป่วย: '+RIGHTS[S.profile.rights]+' เจ้าหน้าที่จะตรวจสอบเงื่อนไขการเบิกก่อนเริ่มเดินทาง</div>':'')+'</div><label class="chk"><input type="checkbox" data-chk="D.consent"'+(d.consent?' checked':'')+'><span>ข้าพเจ้ายืนยันว่าข้อมูลถูกต้อง และยินยอมให้ทีมรถใช้ข้อมูลสุขภาพของผู้ป่วยเพื่อการดูแลระหว่างเคลื่อนย้าย</span></label><div class="warnbox">ต้นแบบแอพ: การยืนยันนี้เป็นการสาธิต ยังไม่มีรถจริงถูกส่งไป หากฉุกเฉินจริงโทร 1669</div></div>';
+}
+
+/* ---------- หน้า: ติดตาม ---------- */
+function mapSvg(t){
+  var g=geo(t),s=sim(t),v=vehPos(t,s);
+  var path=function(p){return 'M'+p.map(function(q){return q.x.toFixed(1)+','+q.y.toFixed(1)}).join(' L')};
+  var short=function(n){return n.replace('โรงพยาบาล','รพ.').slice(0,16)};
+  return '<svg viewBox="0 0 360 240" role="img" aria-label="แผนที่จำลองเส้นทางรถ"><rect width="360" height="240" fill="#e7eef5"/>'
+  +'<path d="M-10 190 C80 170 140 215 230 190 S340 160 380 175" stroke="#bcd7ef" stroke-width="22" fill="none"/>'
+  +[40,100,160,220,280,330].map(function(x){return '<line x1="'+x+'" y1="0" x2="'+x+'" y2="240" stroke="#fff" stroke-width="5"/>'}).join('')+[30,85,140,200].map(function(y){return '<line x1="0" y1="'+y+'" x2="360" y2="'+y+'" stroke="#fff" stroke-width="5"/>'}).join('')
+  +'<path d="'+path(g.r1)+'" stroke="#9db6d3" stroke-width="5" fill="none" stroke-linecap="round" stroke-dasharray="2 8"/>'
+  +'<path d="'+path(g.r2)+'" stroke="#1560c4" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'
+  +'<g><circle cx="'+g.A.x+'" cy="'+g.A.y+'" r="6" fill="#5b6b82"/><text x="'+g.A.x+'" y="'+(g.A.y+19)+'" font-size="10" text-anchor="middle" fill="#12263f" font-weight="600">ฐานรถ</text></g>'
+  +'<g><circle cx="'+g.P.x+'" cy="'+g.P.y+'" r="8" fill="#13804a" stroke="#fff" stroke-width="2.5"/><text x="'+g.P.x+'" y="'+(g.P.y-13)+'" font-size="10" text-anchor="middle" fill="#12263f" font-weight="600">จุดรับ</text></g>'
+  +'<g><circle cx="'+g.Q.x+'" cy="'+g.Q.y+'" r="8" fill="#d3202f" stroke="#fff" stroke-width="2.5"/><text x="'+g.Q.x+'" y="'+(g.Q.y-13)+'" font-size="10" text-anchor="middle" fill="#12263f" font-weight="600">'+esc(short(t.dest.name))+'</text></g>'
+  +'<g id="veh" transform="translate('+v.x.toFixed(1)+' '+v.y.toFixed(1)+')"><circle r="15" fill="#1560c4" opacity=".2"/><circle r="11" fill="#1560c4" stroke="#fff" stroke-width="2.5"/><path d="M0-5v10M-5 0h10" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></g></svg>';
+}
+function vTrack(){
+  var t=activeTrip();
+  if(!t){
+    var last=S.trips.filter(function(x){return x.status==='done'&&!x.seen})[0],sc=schedTrips();
+    if(last)return doneCard(last);
+    if(sc.length)return '<div class="col"><h2>นัดหมายที่จะถึง</h2>'+sc.map(schedCard).join('')+'</div>';
+    return '<div class="empty card"><h2>ยังไม่มีงานที่กำลังดำเนินการ</h2><p>เมื่อเรียกรถแล้ว คุณจะเห็นตำแหน่งรถ เวลาถึง และคุยกับศูนย์สั่งการได้ที่นี่</p><button class="btn" data-act="go" data-id="book">เรียกรถรับส่งผู้ป่วย</button></div>';
+  }
+  var s=sim(t),eta=etaMin(t,s),arr=new Date(Date.now()+eta*60000);
+  return '<div class="mapwrap" id="mapBox">'+mapSvg(t)+'<div class="gps" id="gps">'+gpsHtml(t,s)+'</div></div>'
+  +'<div class="card col"><div class="row sp"><span class="pill">'+esc(t.code)+'</span>'+(t.svc==='emerg'?'<span class="pill red">ด่วน</span>':'')+'</div><div class="muted" id="etaLbl">'+(s.i<=2?'รถถึงจุดรับโดยประมาณ':s.i===3?'รถถึงจุดรับ':'ถึงปลายทางโดยประมาณ')+'</div><div style="font-family:var(--fd);font-size:1.7rem;color:var(--brand)" id="etaBig" data-live="'+t.id+'">'+esc(liveText(t))+'</div><ul class="tl" id="tl">'+STAGES.map(function(x,i){return '<li class="'+(i<s.i?'done':i===s.i?'cur':'')+'">'+x+'</li>'}).join('')+'</ul></div>'
+  +'<div class="card col"><div class="row sp"><div><b>'+esc(t.unit.code)+' · '+esc(t.vehicleName)+'</b><div class="muted">ทะเบียน '+esc(t.unit.plate)+'</div></div></div><div class="muted">ผู้ดูแล: '+esc(t.unit.crew)+' และทีม ('+esc(t.crewDesc)+')</div><div class="grid2" style="grid-template-columns:repeat(3,1fr)"><button class="btn sec sm" data-act="call">'+ic('phone')+'โทร</button><button class="btn sec sm" data-act="chat">'+ic('chat')+'แชต</button><button class="btn sec sm" data-act="share">'+ic('share')+'แชร์</button></div></div>'
+  +'<div class="card col"><b>รายละเอียดงาน</b><div class="muted">ผู้ป่วย: '+esc(t.patient.name)+' ('+MOB[t.patient.mob]+')</div><div class="muted">'+esc(t.pickup.name)+(t.pickup.addr?' · '+esc(t.pickup.addr):'')+' → '+esc(t.dest.name)+'</div><div class="pl"><span>ค่าบริการโดยประมาณ ('+PAY[t.pay]+')</span><b>'+baht(t.total)+'</b></div></div>'
+  +'<div class="row g8"><button class="btn ghost sm" data-act="skip">เร่งขั้นตอนถัดไป (สาธิต)</button><button class="btn ghost sm" style="color:var(--danger)" data-act="cancel" data-id="'+t.id+'">ยกเลิกงาน</button></div>';
+}
+function doneCard(t){
+  return '<div class="col"><div class="card col" style="text-align:center;align-items:center"><div class="logo" style="width:56px;height:56px;border-radius:50%;background:var(--ok)">'+ic('check')+'</div><h2>ถึงปลายทางเรียบร้อย</h2><div class="muted">'+esc(t.patient.name)+' ถึง '+esc(t.dest.name)+' แล้ว</div><div class="pl t" style="width:100%"><span>ยอดชำระ</span><span>'+baht(t.total)+'</span></div></div><button class="btn block" data-act="rate" data-id="'+t.id+'">ให้คะแนนการบริการ</button><button class="btn sec block" data-act="receipt" data-id="'+t.id+'">'+ic('doc')+'ดูใบเสร็จ</button><button class="btn ghost block" data-act="seen" data-id="'+t.id+'">เสร็จสิ้น</button></div>';
+}
+function schedCard(x){return '<div class="card col"><div class="row sp"><b>'+esc(x.code)+'</b><span class="pill warn">นัดหมาย</span></div><div>'+fmtDate(x.when)+'</div><div class="muted">'+esc(x.pickup.name)+' → '+esc(x.dest.name)+'</div><div class="row g8"><button class="btn sec sm" data-act="startsim" data-id="'+x.id+'">เริ่มจำลองการเดินทาง</button><button class="btn ghost sm" style="color:var(--danger)" data-act="cancel" data-id="'+x.id+'">ยกเลิก</button></div></div>'}
+
+/* ---------- หน้า: ประวัติ ---------- */
+var histF='all';
+function vHist(){
+  var ts=S.trips.slice().reverse().filter(function(t){return histF==='all'||(histF==='done'&&t.status==='done')||(histF==='cancel'&&t.status==='cancelled')});
+  var sum=S.trips.filter(function(t){return t.status==='done'}).reduce(function(a,t){return a+t.total},0);
+  var out='<div class="row g8"><button class="chip'+(histF==='all'?' on':'')+'" data-act="hf" data-v="all">ทั้งหมด</button><button class="chip'+(histF==='done'?' on':'')+'" data-act="hf" data-v="done">เสร็จสิ้น</button><button class="chip'+(histF==='cancel'?' on':'')+'" data-act="hf" data-v="cancel">ยกเลิก</button></div>';
+  if(S.trips.length)out+='<div class="card row sp"><span class="muted">เดินทางแล้ว '+S.trips.filter(function(t){return t.status==='done'}).length+' ครั้ง</span><b>รวม '+baht(sum)+'</b></div>';
+  if(!ts.length)return out+'<div class="empty card"><h2>ยังไม่มีประวัติการเดินทาง</h2><p>งานที่เรียกรถจะแสดงที่นี่ พร้อมใบเสร็จและปุ่มจองซ้ำ</p><button class="btn" data-act="go" data-id="book">เรียกรถ</button></div>';
+  var st={done:['เสร็จสิ้น','ok'],cancelled:['ยกเลิก','gray'],active:['กำลังเดินทาง',''],scheduled:['นัดหมาย','warn']};
+  return out+ts.map(function(t){return '<div class="card col"><div class="row sp"><b>'+fmtDate(t.created)+'</b><span class="pill '+st[t.status][1]+'">'+st[t.status][0]+'</span></div><div>'+esc(t.pickup.name)+' → '+esc(t.dest.name)+'</div><div class="muted">'+esc(t.patient.name)+' · '+esc(t.vehicleName)+' · '+baht(t.total)+(t.rating?' · ★'+t.rating:'')+'</div><div class="row wrap g8"><button class="btn sec sm" data-act="receipt" data-id="'+t.id+'">ใบเสร็จ</button><button class="btn sec sm" data-act="rebook" data-id="'+t.id+'">จองซ้ำ</button>'+(t.status==='done'&&!t.rating?'<button class="btn ghost sm" data-act="rate" data-id="'+t.id+'">ให้คะแนน</button>':'')+'</div></div>'}).join('');
+}
+
+/* ---------- หน้า: บัญชี ---------- */
+function vMe(){
+  var p=S.profile;
+  return '<div class="card col"><h2>ข้อมูลของฉัน</h2>'+inp('ชื่อ','S.profile.name')+inp('เบอร์โทร','S.profile.phone',{type:'tel',inputmode:'tel'})+inp('ผู้ติดต่อฉุกเฉิน (ชื่อและเบอร์)','S.profile.emerg')+sel('สิทธิ์การรักษา','S.profile.rights',Object.keys(RIGHTS).map(function(k){return [k,RIGHTS[k]]}))+sel('วิธีชำระเงินที่ใช้บ่อย','S.pay',Object.keys(PAY).map(function(k){return [k,PAY[k]]}))+'</div>'
+  +'<div class="card col"><div class="row sp"><h2 style="margin:0">ผู้ป่วยที่บันทึกไว้</h2><button class="btn sec sm" data-act="editpt" data-id="">+ เพิ่ม</button></div>'+(S.patients.length?S.patients.map(function(x){return '<div class="row sp" style="border-top:1px solid var(--line);padding-top:10px"><div><b>'+esc(x.name)+'</b><div class="muted">'+MOB[x.mob]+' · อายุ '+esc(x.age||'-')+'</div></div><div class="row g8"><button class="btn ghost sm" data-act="editpt" data-id="'+x.id+'" aria-label="แก้ไข">'+ic('edit')+'</button><button class="btn ghost sm" data-act="delpt" data-id="'+x.id+'" aria-label="ลบ">'+ic('trash')+'</button></div></div>'}).join(''):'<div class="muted">ยังไม่มี เพิ่มไว้เพื่อเรียกรถได้เร็วขึ้น</div>')+'</div>'
+  +'<div class="card col"><h2>การใช้งาน</h2><label class="chk"><input type="checkbox" data-chk="S.big"'+(S.big?' checked':'')+'><span>ตัวอักษรขนาดใหญ่</span></label><button class="feat" data-act="firstaid"><span class="ic">'+ic('pulse')+'</span><span><b>คู่มือปฐมพยาบาลเบื้องต้น</b></span></button><button class="feat" data-act="go" data-id="ops"><span class="ic">'+ic('board')+'</span><span><b>ศูนย์สั่งการ (ตัวอย่าง)</b><span>มุมมองของทีมควบคุมรถ</span></span></button><button class="feat" data-act="reset"><span class="ic" style="background:var(--danger-soft);color:var(--danger)">'+ic('trash')+'</span><span><b>ล้างข้อมูลทั้งหมดในเครื่องนี้</b></span></button></div>';
+}
+function vOps(){
+  var h=new Date().getHours(),sh=h<8?2:h<16?0:1,names=['กะเช้า 08:00-16:00','กะบ่าย 16:00-24:00','กะดึก 00:00-08:00'],cnt=[0,0,0,0];
+  FLEET.forEach(function(u,i){var k=unitStatus(i);cnt[['free','pick','trans','maint'].indexOf(k)]++});
+  var t=activeTrip();
+  var unitHtml=FLEET.map(function(u,i){var k=unitStatus(i);if(t&&t.unit.idx===i){var s=sim(t);k=s.i<2?'pick':s.i===2?'pick':s.i<5?'trans':'free'}var m=UST[k];return '<div class="unit"><b>'+u.code+'</b><span class="muted">'+u.plate+'</span><div style="margin-top:4px"><span class="pill '+m[1]+'">'+m[0]+'</span>'+(t&&t.unit.idx===i?' <span class="pill">งานของคุณ</span>':'')+'</div></div>'}).join('');
+  return '<div class="row"><button class="btn ghost sm" data-act="go" data-id="me" aria-label="กลับ">'+ic('back')+'</button><h2>ศูนย์สั่งการ 24 ชม.</h2></div><p class="muted" style="margin:0">ข้อมูลตัวอย่างเพื่อสาธิตว่าทีมหลังบ้านเห็นอะไร</p>'
+  +'<div class="card col"><b>กะทำงาน 3 ผลัด ตลอด 24 ชม.</b>'+names.map(function(n,i){return '<div class="row sp"><span>'+n+'</span>'+(i===sh?'<span class="pill ok">ปฏิบัติงานอยู่</span>':'<span class="pill gray">สลับกะ</span>')+'</div>'}).join('')+'</div>'
+  +'<div class="grid2" style="grid-template-columns:repeat(4,1fr)">'+[['ว่าง','ok'],['ไปรับ','warn'],['นำส่ง',''],['ซ่อม','gray']].map(function(x,i){return '<div class="card" style="padding:10px;text-align:center"><div style="font-family:var(--fd);font-size:1.4rem">'+cnt[i]+'</div><span class="pill '+x[1]+'">'+x[0]+'</span></div>'}).join('')+'</div>'
+  +'<div class="card col"><b>คิวงานที่เข้ามา</b>'+(t?'<div class="row sp"><div><b>'+esc(t.code)+'</b><div class="muted">'+esc(t.pickup.name)+' → '+esc(t.dest.name)+'</div></div><span class="pill">'+esc(t.unit.code)+'</span></div>':'<div class="muted">ไม่มีงานค้าง เมื่อคุณเรียกรถ งานจะปรากฏที่นี่</div>')+'</div>'
+  +'<div class="fleet">'+unitHtml+'</div>';
+}
+
+/* ---------- ฟอร์มผู้ป่วย / แผ่นล่าง ---------- */
+function ptSheet(){
+  var cs=CONDS.map(function(c){return '<button class="chip'+(E.conds.indexOf(c[0])>=0?' on':'')+'" data-act="econd" data-v="'+c[0]+'">'+c[1]+'</button>'}).join('');
+  openSheet('<h2>'+(E.id?'แก้ไขผู้ป่วย':'เพิ่มผู้ป่วย')+'</h2>'+inp('ชื่อ-นามสกุล','E.name')+'<div class="grid2">'+inp('อายุ','E.age',{type:'number',inputmode:'numeric'})+inp('น้ำหนัก (กก.)','E.weight',{type:'number',inputmode:'numeric'})+'</div><div class="row wrap g8">'+Object.keys(MOB).map(function(k){return '<button class="chip'+(E.mob===k?' on':'')+'" data-act="emob" data-v="'+k+'">'+MOB[k]+'</button>'}).join('')+'</div><div class="row wrap g8">'+cs+'</div><label class="f">หมายเหตุ<textarea data-bind="E.note">'+esc(E.note)+'</textarea></label><button class="btn block" data-act="savept">บันทึก</button>');
+}
+function sosSheet(){
+  openSheet('<h2 style="color:var(--danger)">เหตุฉุกเฉิน</h2><div class="redbox"><b>โทร 1669 ทันที</b> หากผู้ป่วยหมดสติ ไม่หายใจหรือหายใจผิดปกติ เจ็บหน้าอกรุนแรง หน้าเบี้ยวหรือพูดไม่ชัด แขนขาอ่อนแรง ชัก เลือดออกมาก หรืออุบัติเหตุรุนแรง</div><a class="btn red block" href="tel:1669" style="font-size:1.1rem">'+ic('phone')+'โทร 1669</a><div class="card"><b>เมื่อโทร ให้บอกศูนย์</b><ul style="margin:6px 0 0;padding-left:20px;font-size:.9rem"><li>ที่อยู่หรือจุดสังเกตที่ชัดเจน</li><li>อาการและเวลาที่เริ่มเป็น</li><li>อายุของผู้ป่วย โรคประจำตัว ยาที่ใช้และแพ้ยา</li><li>เบอร์โทรที่ติดต่อกลับได้</li></ul></div><button class="btn sec block" data-act="firstaid">ดูวิธีช่วยเหลือเบื้องต้นระหว่างรอรถ</button><button class="btn ghost block" data-act="startsvc" data-id="emerg">ส่งคำขอรถเอกชนผ่านแอพ</button>');
+}
+function faSheet(){
+  var it=[['ผู้ป่วยหมดสติ ไม่หายใจ (CPR)','ol',['โทร 1669 หรือให้คนใกล้เคียงโทร และขอเครื่อง AED','วางผู้ป่วยนอนหงายบนพื้นแข็ง','วางส้นมือกลางหน้าอก กดแรงและเร็ว 100-120 ครั้งต่อนาที ลึกประมาณ 5-6 ซม. ในผู้ใหญ่','ปล่อยให้อกคืนตัวสุดทุกครั้ง ไม่หยุดกดจนทีมมาถึงหรือผู้ป่วยตอบสนอง','เมื่อมี AED ให้เปิดเครื่องแล้วทำตามเสียงแนะนำ']],
+  ['สำลัก อาหารติดคอ','ol',['ถามว่าไอหรือพูดได้ไหม ถ้าไอแรงให้กระตุ้นให้ไอต่อ','ถ้าพูดไม่ได้ ตบหลังแรง ๆ 5 ครั้ง สลับกับกดท้อง (Heimlich) 5 ครั้ง','ถ้าผู้ป่วยหมดสติ ให้โทร 1669 และเริ่ม CPR','ทารกอายุไม่ถึง 1 ปี ใช้การตบหลังและกดหน้าอก ห้ามกดท้อง']],
+  ['สงสัยโรคหลอดเลือดสมอง (FAST)','ul',['F หน้าเบี้ยว A แขนขาอ่อนแรง S พูดไม่ชัด T รีบโทร 1669','จดเวลาที่เริ่มมีอาการ','ไม่ให้กินอาหาร น้ำ หรือยาใด ๆ','จัดท่านอนศีรษะสูงเล็กน้อย']],
+  ['แผลไฟไหม้ น้ำร้อนลวก','ul',['ล้างด้วยน้ำสะอาดเย็นไหลผ่านนาน 20 นาที','ถอดแหวนหรือสิ่งรัดแน่นก่อนบวม','ห้ามใช้น้ำแข็ง ยาสีฟัน หรือเนย','คลุมด้วยผ้าสะอาด ไปโรงพยาบาลถ้าแผลกว้าง ลึก หรือที่หน้า/มือ/อวัยวะเพศ']],
+  ['เลือดออกมาก','ul',['ใช้ผ้าสะอาดกดแผลตรง ๆ แน่นและต่อเนื่อง','ถ้าผ้าชุ่มให้วางผ้าทับเพิ่ม ห้ามเปิดดู','ยกส่วนที่เลือดออกให้สูงถ้าทำได้','โทร 1669 ถ้าเลือดไม่หยุดหรือผู้ป่วยซีด ซึม']],
+  ['ชัก','ul',['เคลียร์สิ่งของที่เป็นอันตรายรอบตัว','ไม่จับยึดและไม่ใส่สิ่งใดในปาก','จับเวลา แล้วพลิกตะแคงเมื่อหยุดชัก','โทร 1669 ถ้าชักนานเกิน 5 นาที ชักซ้ำ หรือหายใจไม่ปกติ']]];
+  openSheet('<h2>ปฐมพยาบาลเบื้องต้น</h2><div class="muted" style="font-size:.8rem">ข้อมูลทั่วไปเพื่อช่วยระหว่างรอทีมแพทย์ ไม่ใช่การวินิจฉัย และไม่แทนการโทร 1669</div><a class="btn red block" href="tel:1669">'+ic('phone')+'โทร 1669</a>'+it.map(function(x){return '<details class="fa"><summary>'+x[0]+'</summary><'+x[1]+'>'+x[2].map(function(l){return '<li>'+l+'</li>'}).join('')+'</'+x[1]+'></details>'}).join('')+'<button class="btn ghost block" data-act="close">ปิด</button>');
+}
+function receiptSheet(t){
+  openSheet('<h2>ใบเสร็จ '+esc(t.code)+'</h2><div class="muted">'+fmtDate(t.created)+' · '+(t.status==='done'?'เสร็จสิ้น':t.status==='cancelled'?'ยกเลิก':'ยังไม่เสร็จสิ้น')+'</div><div class="card"><div><b>'+esc(t.patient.name)+'</b></div><div class="muted">'+esc(t.pickup.name)+' → '+esc(t.dest.name)+' · '+t.km+' กม.</div><div class="muted">'+esc(t.vehicleName)+' · '+PAY[t.pay]+'</div></div><div>'+t.lines.map(function(l){return '<div class="pl"><span>'+esc(l.l)+'</span><span>'+baht(l.a)+'</span></div>'}).join('')+(t.cancelFee?'<div class="pl"><span>ค่าธรรมเนียมยกเลิก</span><span>'+baht(t.cancelFee)+'</span></div>':'')+'<div class="pl t"><span>รวม</span><span>'+baht(t.status==='cancelled'?(t.cancelFee||0):t.total)+'</span></div></div><div class="muted" style="font-size:.76rem">เอกสารตัวอย่างจากแอพต้นแบบ ไม่ใช่ใบกำกับภาษี</div><button class="btn sec block" data-act="copyrec" data-id="'+t.id+'">คัดลอกใบเสร็จ</button><button class="btn ghost block" data-act="close">ปิด</button>');
+}
+function chatSheet(t){
+  var qs=['รถถึงเมื่อไหร่','ขอเปลี่ยนจุดรับ','ผู้ป่วยมีอาการเปลี่ยนไป'];
+  openSheet('<h2>คุยกับศูนย์สั่งการ</h2><div class="msgs" id="msgs"></div><div class="row wrap g8">'+qs.map(function(q){return '<button class="chip" data-act="quick" data-v="'+q+'">'+q+'</button>'}).join('')+'</div><div class="row g8"><input id="chatIn" placeholder="พิมพ์ข้อความ" aria-label="ข้อความ"><button class="btn" data-act="send">ส่ง</button></div>');
+  drawMsgs(t);
+}
+function drawMsgs(t){var m=$('#msgs');if(!m)return;if(!t.msgs.length)t.msgs.push({f:'dp',x:'สวัสดีครับ ศูนย์สั่งการ CareRide 24 ยินดีให้บริการ มีอะไรให้ช่วยแจ้งได้เลย',ts:Date.now()});m.innerHTML=t.msgs.map(function(x){return '<div class="m '+x.f+'">'+esc(x.x)+'</div>'}).join('');m.scrollTop=m.scrollHeight}
+function reply(t,txt){
+  var s=sim(t),r='รับทราบครับ ศูนย์สั่งการจะโทรกลับภายใน 2 นาที';
+  if(/ถึง|นาน|เมื่อไหร่|ETA/i.test(txt))r=s.i>=4?'รถกำลังนำส่ง คาดว่าถึงปลายทางใน '+etaMin(t,s)+' นาทีครับ':s.i===3?'รถถึงจุดรับแล้วครับ ทีมกำลังขึ้นไปหาผู้ป่วย':'รถคาดว่าจะถึงจุดรับใน '+etaMin(t,s)+' นาทีครับ';
+  else if(/เปลี่ยน|ย้าย|แก้/.test(txt))r='ได้ครับ กรุณาแจ้งจุดรับใหม่ ศูนย์จะยืนยันกับพนักงานขับรถให้';
+  else if(/อาการ|หายใจ|หมดสติ|เจ็บ/.test(txt))r='รับทราบครับ ถ้าผู้ป่วยหายใจลำบากหรือหมดสติ กรุณาโทร 1669 ทันที ระหว่างนี้พยาบาลประจำทีมจะติดต่อกลับ';
+  setTimeout(function(){t.msgs.push({f:'dp',x:r,ts:Date.now()});save();drawMsgs(t)},1100);
+}
+
+/* ---------- เรนเดอร์ ---------- */
+function render(){
+  var sc=$('#main').scrollTop,v=$('#view');
+  v.innerHTML=tab==='home'?vHome():tab==='book'?vBook():tab==='track'?vTrack():tab==='hist'?vHist():tab==='ops'?vOps():vMe();
+  $('#main').scrollTop=sc;drawNav();
+}
+function drawNav(){
+  var items=[['home','หน้าแรก','home'],['book','เรียกรถ','plus'],['track','ติดตาม','pin'],['hist','ประวัติ','clock'],['me','บัญชี','user']],t=activeTrip();
+  $('#nav').innerHTML=items.map(function(i){var on=tab===i[0]||(tab==='ops'&&i[0]==='me');return '<button class="'+(on?'on':'')+'" data-act="go" data-id="'+i[0]+'"'+(on?' aria-current="page"':'')+'>'+ic(i[2])+i[1]+(i[0]==='track'&&t?'<span class="badge"></span>':'')+'</button>'}).join('');
+}
+function go(t){tab=t;closeSheet();try{history.replaceState(null,'','#'+t)}catch(e){}$('#main').scrollTop=0;render()}
+function stepOK(){
+  var d=D,m;
+  if(d.step===1){if(!d.svc)m='เลือกบริการก่อน';else if(d.when==='later'&&(!d.dt||new Date(d.dt)<new Date()))m='เลือกวันและเวลาที่ยังไม่ผ่านไป'}
+  if(d.step===2){if(!d.pt.name.trim())m='กรอกชื่อผู้ป่วย';else if(!d.reqPhone.trim())m='กรอกเบอร์โทรผู้ติดต่อ'}
+  if(d.step===3){if(!d.pickArea)m='เลือกพื้นที่จุดรับ';else if(d.destType==='hosp'&&!d.hosp)m='เลือกโรงพยาบาลปลายทาง';else if(d.destType==='custom'&&!d.destArea)m='เลือกพื้นที่ปลายทาง'}
+  if(d.step===5&&!d.consent)m='ติ๊กยืนยันความถูกต้องของข้อมูลก่อน';
+  if(m){toast(m);return false}return true;
+}
+function confirmTrip(){
+  if(!stepOK())return;
+  if(D.when==='now'&&activeTrip()){toast('มีงานที่กำลังเดินทางอยู่ 1 งาน');go('track');return}
+  var d=D,c=calc(d),pk=pickPt(d),ds=destPt(d),u=assignUnit(d.vehicle,d),n=S.seq++,id='t'+Date.now();
+  var base={lat:u.pos.lat,lng:u.pos.lng},pkm=u.km;
+  var pat={name:d.pt.name.trim(),age:d.pt.age,weight:d.pt.weight,mob:d.pt.mob,conds:d.pt.conds.slice(),note:d.pt.note};
+  var t={id:id,code:'CR'+String(new Date().getFullYear()).slice(2)+'-'+String(1000+n),created:Date.now(),status:d.when==='later'?'scheduled':'active',when:depTime(d).getTime(),svc:d.svc,patient:pat,pickup:{lat:pk.lat,lng:pk.lng,name:pk.name,addr:d.pickAddr},dest:{lat:ds.lat,lng:ds.lng,name:ds.name},base:base,km:c.km,pickKm:pkm,pickMin:Math.max(2,Math.round(pkm*2.2)),transMin:Math.max(8,Math.round(c.km*2.2)),vehicle:d.vehicle,vehicleName:c.veh.n,crewDesc:c.veh.crew,extras:d.extras.slice(),lines:c.lines,total:c.total,pay:d.pay,unit:u,t0:Date.now(),skip:0,msgs:[],round:d.round,reqName:d.reqName,reqPhone:d.reqPhone};
+  S.trips.push(t);
+  if(d.savePt&&pat.name){var ex=S.patients.filter(function(x){return x.name===pat.name})[0];if(ex)Object.assign(ex,pat);else S.patients.push(Object.assign({id:'p'+Date.now()},pat))}
+  if(d.reqName&&!S.profile.name)S.profile.name=d.reqName;if(d.reqPhone&&!S.profile.phone)S.profile.phone=d.reqPhone;
+  S.pay=d.pay;save();D=newDraft();
+  toast(t.status==='scheduled'?'บันทึกนัดหมายแล้ว':'ส่งคำขอแล้ว ทีมกำลังจัดรถ');
+  go(t.status==='scheduled'?'track':'track');
+}
+function finish(t){
+  t.status='done';t.doneAt=Date.now();save();
+  toast('รถถึงปลายทางแล้ว');if(tab==='track'||tab==='home')render();else drawNav();
+}
+function tripById(id){return S.trips.filter(function(t){return t.id===id})[0]}
+
+/* ---------- เหตุการณ์ ---------- */
+document.addEventListener('click',function(e){
+  var b=e.target.closest('[data-act]');if(!b)return;var a=b.dataset.act,id=b.dataset.id,v=b.dataset.v,t;
+  if(a==='ovclose'){if(e.target===b)closeSheet();return}
+  switch(a){
+  case 'go':go(id);break;
+  case 'close':closeSheet();break;
+  case 'sos':sosSheet();break;
+  case 'firstaid':faSheet();break;
+  case 'startsvc':D=newDraft();D.svc=id;D.step=2;go('book');break;
+  case 'starthosp':D=newDraft();D.svc='appt';D.hosp=id;D.step=2;go('book');break;
+  case 'pick':D[b.dataset.k]=v;if(b.dataset.k==='when'&&v==='now')D.dt='';render();break;
+  case 'next':if(stepOK()){D.step++;if(D.step===4&&!D.vehicle)D.vehicle=recommend(D);render();$('#main').scrollTop=0}break;
+  case 'prev':D.step--;render();$('#main').scrollTop=0;break;
+  case 'confirm':confirmTrip();break;
+  case 'mob':D.pt.mob=v;D.vehicle='';D.extrasAuto=false;render();break;
+  case 'cond':tog(D.pt.conds,v);D.vehicle='';D.extrasAuto=false;render();break;
+  case 'extra':tog(D.extras,v);render();break;
+  case 'comp':D.comp=Math.max(0,Math.min(6,D.comp+Number(v)));$('#compN').textContent=D.comp;break;
+  case 'usept':var p=S.patients.filter(function(x){return x.id===id})[0];if(p){D.pt={id:p.id,name:p.name,age:p.age,weight:p.weight,mob:p.mob,conds:p.conds.slice(),note:p.note||''};D.vehicle='';D.extrasAuto=false;render()}break;
+  case 'newpt':D.pt={id:'',name:'',age:'',weight:'',mob:'walk',conds:[],note:''};render();break;
+  case 'mypos':D.pickArea='pt';D.pickAddr=D.pickAddr||'ตำแหน่งปัจจุบัน (ตัวอย่าง)';toast('ใช้ตำแหน่งตัวอย่างแถวปทุมวัน');render();break;
+  case 'viewtrip':go('track');break;
+  case 'startsim':t=tripById(id);if(t){if(activeTrip()){toast('มีงานที่กำลังเดินทางอยู่ 1 งาน');break}t.status='active';t.t0=Date.now();t.skip=0;save();render()}break;
+  case 'skip':t=activeTrip();if(t){var s=sim(t);if(s.i<5){t.skip+=stageStart(t,s.i+1)-s.e+0.05;save();tick(true)}}break;
+  case 'cancel':t=tripById(id);if(t){var si=t.status==='active'?sim(t).i:0,fee=si>=2?200:0;openSheet('<h2>ยกเลิกงานนี้ใช่ไหม</h2><div class="'+(fee?'warnbox':'okbox')+'">'+(fee?'รถออกเดินทางแล้ว จะมีค่าธรรมเนียมยกเลิก '+baht(fee)+' (ตามนโยบายตัวอย่าง)':'ยกเลิกได้ฟรี เพราะรถยังไม่ออกเดินทาง')+'</div><button class="btn red block" data-act="docancel" data-id="'+id+'" data-v="'+fee+'">ยืนยันยกเลิก</button><button class="btn ghost block" data-act="close">ไม่ยกเลิก</button>')}break;
+  case 'docancel':t=tripById(id);if(t){t.status='cancelled';t.cancelFee=Number(v)||0;save();closeSheet();toast('ยกเลิกงานแล้ว');render()}break;
+  case 'call':t=activeTrip();if(t)openSheet('<h2>โทรหาทีมรถ</h2><p style="margin:0">'+esc(t.unit.crew)+' ('+esc(t.unit.code)+')</p><div class="warnbox">ต้นแบบแอพ: ปุ่มนี้ในระบบจริงจะโทรผ่านเบอร์กลางของศูนย์ เพื่อไม่เปิดเผยเบอร์ส่วนตัวของพนักงาน หากฉุกเฉินให้โทร 1669</div><a class="btn red block" href="tel:1669">โทร 1669</a><button class="btn ghost block" data-act="close">ปิด</button>');break;
+  case 'chat':t=activeTrip();if(t)chatSheet(t);break;
+  case 'send':case 'quick':t=activeTrip();if(t){var txt=a==='quick'?v:($('#chatIn').value||'').trim();if(txt){t.msgs.push({f:'me',x:txt,ts:Date.now()});if(a==='send')$('#chatIn').value='';save();drawMsgs(t);reply(t,txt)}}break;
+  case 'share':t=activeTrip();if(t){var s2=sim(t);copyText('ติดตามรถรับส่งผู้ป่วย '+t.code+'\nผู้ป่วย: '+t.patient.name+'\nรถ '+t.unit.code+' ทะเบียน '+t.unit.plate+'\nสถานะ: '+liveText(t)+'\nปลายทาง: '+t.dest.name+'\n(CareRide 24 ต้นแบบ)','คัดลอกข้อความแชร์แล้ว')}break;
+  case 'receipt':t=tripById(id);if(t)receiptSheet(t);break;
+  case 'copyrec':t=tripById(id);if(t)copyText('ใบเสร็จ '+t.code+'\n'+t.pickup.name+' → '+t.dest.name+'\n'+t.lines.map(function(l){return l.l+' '+baht(l.a)}).join('\n')+'\nรวม '+baht(t.total)+' ('+PAY[t.pay]+')');break;
+  case 'rebook':t=tripById(id);if(t){D=newDraft();var ar=AREAS.filter(function(x){return x.name===t.pickup.name})[0];D.svc=t.svc;D.pt={id:'',name:t.patient.name,age:t.patient.age,weight:t.patient.weight,mob:t.patient.mob,conds:t.patient.conds.slice(),note:t.patient.note||''};if(ar)D.pickArea=ar.id;D.pickAddr=t.pickup.addr||'';var h=HOSP.filter(function(x){return x.name===t.dest.name})[0];if(h)D.hosp=h.id;else{D.destType='custom';var da=AREAS.filter(function(x){return Math.abs(x.lat+0.004-t.dest.lat)<0.001})[0];if(da)D.destArea=da.id;D.destAddr=t.dest.name}D.step=2;go('book');toast('นำข้อมูลเดิมมาใส่ให้แล้ว')}break;
+  case 'rate':t=tripById(id);if(t){window._r=0;openSheet('<h2>ให้คะแนนการบริการ</h2><div class="row" style="justify-content:center" id="stars">'+[1,2,3,4,5].map(function(i){return '<button class="star" data-act="star" data-v="'+i+'" aria-label="'+i+' ดาว">★</button>'}).join('')+'</div><label class="f">ข้อเสนอแนะ<textarea id="rcm"></textarea></label><button class="btn block" data-act="saverate" data-id="'+id+'">ส่งคะแนน</button>')}break;
+  case 'star':window._r=Number(v);$$('.star').forEach(function(s,i){s.classList.toggle('on',i<window._r)});break;
+  case 'saverate':t=tripById(id);if(t){if(!window._r){toast('เลือกจำนวนดาวก่อน');break}t.rating=window._r;t.review=($('#rcm').value||'').trim();t.seen=true;save();closeSheet();toast('ขอบคุณสำหรับคะแนน');render()}break;
+  case 'seen':t=tripById(id);if(t){t.seen=true;save();go('home')}break;
+  case 'hf':histF=v;render();break;
+  case 'editpt':var ex=S.patients.filter(function(x){return x.id===id})[0];E=ex?JSON.parse(JSON.stringify(ex)):{id:'',name:'',age:'',weight:'',mob:'walk',conds:[],note:''};ptSheet();break;
+  case 'econd':tog(E.conds,v);ptSheet();break;
+  case 'emob':E.mob=v;ptSheet();break;
+  case 'savept':if(!E.name.trim()){toast('กรอกชื่อผู้ป่วย');break}if(E.id){var i=S.patients.map(function(x){return x.id}).indexOf(E.id);S.patients[i]=E}else{E.id='p'+Date.now();S.patients.push(E)}save();closeSheet();render();break;
+  case 'delpt':S.patients=S.patients.filter(function(x){return x.id!==id});save();render();break;
+  case 'reset':openSheet('<h2>ล้างข้อมูลทั้งหมด</h2><div class="redbox">ประวัติการเดินทาง ผู้ป่วยที่บันทึกไว้ และข้อมูลส่วนตัวในเบราว์เซอร์นี้จะถูกลบ และกู้คืนไม่ได้</div><button class="btn red block" data-act="doreset">ลบข้อมูลทั้งหมด</button><button class="btn ghost block" data-act="close">ยกเลิก</button>');break;
+  case 'doreset':S={patients:[],trips:[],profile:{name:'',phone:'',emerg:'',rights:'self'},big:false,seq:1,pay:'cash'};save();D=newDraft();applyBig();closeSheet();toast('ล้างข้อมูลแล้ว');go('home');break;
+  }
+});
+document.addEventListener('input',function(e){var el=e.target;if(el.dataset.bind&&el.tagName!=='SELECT')setPath(el.dataset.bind,el.value)});
+document.addEventListener('change',function(e){
+  var el=e.target;
+  if(el.dataset.bind&&el.tagName==='SELECT'){setPath(el.dataset.bind,el.value==='0'||/^\d+$/.test(el.value)&&el.dataset.bind==='D.wait'?Number(el.value):el.value);if(/pickArea|hosp|destArea|wait/.test(el.dataset.bind)||el.dataset.bind==='S.pay')render()}
+  else if(el.dataset.bind==='D.dt'){setPath('D.dt',el.value)}
+  else if(el.dataset.chk){setPath(el.dataset.chk,el.checked);if(el.dataset.chk==='S.big')applyBig();if(el.dataset.chk==='D.round')render()}
+});
+function applyBig(){document.documentElement.style.fontSize=S.big?'18.5px':'16px'}
+
+/* ---------- วนอัปเดตสด ---------- */
+function tick(force){
+  var t=activeTrip();
+  var c=$('#hClock');if(c)c.textContent=clock(new Date())+' น.';
+  if(!t)return;
+  var s=sim(t);
+  if(s.i>=5){finish(t);return}
+  if(force&&tab==='track'){render();return}
+  $$('[data-live="'+t.id+'"]').forEach(function(x){x.textContent=liveText(t)});
+  var bar=$('[data-livebar="'+t.id+'"]');if(bar)bar.style.width=Math.min(100,Math.round(((s.i+s.p)/5)*100))+'%';
+  if(tab==='track'){
+    var gp=$('#gps');if(gp)gp.innerHTML=gpsHtml(t,s);
+    var v=$('#veh');if(v){var p=vehPos(t,s);v.setAttribute('transform','translate('+p.x.toFixed(1)+' '+p.y.toFixed(1)+')')}
+    var lis=$$('#tl li');lis.forEach(function(li,i){li.className=i<s.i?'done':i===s.i?'cur':''});
+    var lb=$('#etaLbl');if(lb)lb.textContent=s.i<=2?'รถถึงจุดรับโดยประมาณ':s.i===3?'รถถึงจุดรับ':'ถึงปลายทางโดยประมาณ';
+  }
+}
+setInterval(function(){tick(false)},1000);
+
+/* ---------- เริ่มต้น ---------- */
+applyBig();
+(function(){var h=(location.hash||'').replace('#','');if(['home','book','track','hist','me','ops'].indexOf(h)>=0)tab=h})();
+window.addEventListener('hashchange',function(){var h=(location.hash||'').replace('#','');if(['home','book','track','hist','me','ops'].indexOf(h)>=0&&h!==tab){tab=h;closeSheet();render()}});
+var a0=activeTrip();if(a0&&sim(a0).i>=5)finish(a0);
+render();
+})();
+</script>
+</body>
+</html>
