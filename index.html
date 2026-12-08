@@ -119,7 +119,9 @@ var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){r
 var baht=function(n){return '฿'+Math.round(n).toLocaleString('en-US')};
 var KEY='careride24_v1';
 function load(){try{var v=localStorage.getItem(KEY);return v?JSON.parse(v):{}}catch(e){return {}}}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function save(){S.at=Date.now();saveLocal();if(CL.ready)schedulePush()}
+var CL={n:0,db:null,uid:null,admin:false,ready:false,ok:false,msgs:[],reqs:[],warned:false};
 var S=Object.assign({patients:[],trips:[],profile:{},big:false,seq:1,pay:'cash'},load());
 S.profile=Object.assign({name:'',phone:'',emerg:'',rights:'self'},S.profile||{});
 
@@ -310,7 +312,7 @@ function liveText(t){
 /* ---------- ตัวช่วย UI ---------- */
 function toast(m){var t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(function(){t.classList.remove('show')},2400)}
 function openSheet(html){SH=true;$('#sheetHost').innerHTML='<div class="ov" data-act="ovclose"><div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>'+html+'</div></div>'}
-function closeSheet(){SH=null;$('#sheetHost').innerHTML=''}
+function closeSheet(){SH=null;if(CL.chatUnsub){CL.chatUnsub();CL.chatUnsub=null}$('#sheetHost').innerHTML=''}
 function copyText(txt,label){
   var done=function(){toast(label||'คัดลอกแล้ว')};
   try{navigator.clipboard.writeText(txt).then(done,function(){manual(txt)})}catch(e){manual(txt)}
@@ -327,7 +329,7 @@ function tog(arr,val){var i=arr.indexOf(val);if(i>=0)arr.splice(i,1);else arr.pu
 function vHome(){
   var h=new Date().getHours(),g=h<5?'สวัสดีตอนดึก':h<12?'สวัสดีตอนเช้า':h<17?'สวัสดีตอนบ่าย':h<20?'สวัสดีตอนเย็น':'สวัสดีตอนค่ำ',n=S.profile.name?' คุณ'+esc(S.profile.name):'';
   var t=activeTrip(),sc=schedTrips(),free=freeCount();
-  var out='<section class="hero"><h2>'+g+n+'</h2><p>เรียกรถรับส่งผู้ป่วยได้ทุกวัน ทุกเวลา ไม่มีวันหยุด</p><div class="row wrap g8" style="margin-top:10px"><span class="chip"><span class="dot"></span>ทีมพร้อมรับงาน</span><span class="chip" id="hClock">'+clock(new Date())+' น.</span><span class="chip">รถว่างใกล้คุณ '+free+' คัน*</span></div></section>';
+  var out='<section class="hero"><h2>'+g+n+'</h2><p>เรียกรถรับส่งผู้ป่วยได้ทุกวัน ทุกเวลา ไม่มีวันหยุด</p><div class="row wrap g8" style="margin-top:10px"><span class="chip"><span class="dot"></span>ทีมพร้อมรับงาน</span><span class="chip" id="hClock">'+clock(new Date())+' น.</span><span class="chip">'+(CL.ok?'เซิร์ฟเวอร์ออนไลน์':'โหมดออฟไลน์')+'</span><span class="chip">รถว่างใกล้คุณ '+free+' คัน*</span></div></section>';
   out+='<button class="sos" data-act="sos"><span class="ring">'+ic('siren').replace('class="i"','class="i" style="width:30px;height:30px"')+'</span><span><b>ฉุกเฉิน กดที่นี่</b><span>หมดสติ หายใจลำบาก เจ็บหน้าอก ชัก เลือดออกมาก</span></span></button>';
   if(t)out+=tripCard(t);
   sc.forEach(function(x){out+='<div class="card"><div class="row sp"><b>นัดหมายล่วงหน้า</b><span class="pill warn">รอถึงเวลา</span></div><div class="muted" style="margin:4px 0 8px">'+fmtDate(x.when)+' · '+esc(x.pickup.name)+' → '+esc(x.dest.name)+'</div><button class="btn sec sm" data-act="viewtrip" data-id="'+x.id+'">ดูรายละเอียด</button></div>'});
@@ -433,20 +435,36 @@ function vHist(){
 
 /* ---------- หน้า: บัญชี ---------- */
 function vMe(){
-  var p=S.profile;
-  return '<div class="card col"><h2>ข้อมูลของฉัน</h2>'+inp('ชื่อ','S.profile.name')+inp('เบอร์โทร','S.profile.phone',{type:'tel',inputmode:'tel'})+inp('ผู้ติดต่อฉุกเฉิน (ชื่อและเบอร์)','S.profile.emerg')+sel('สิทธิ์การรักษา','S.profile.rights',Object.keys(RIGHTS).map(function(k){return [k,RIGHTS[k]]}))+sel('วิธีชำระเงินที่ใช้บ่อย','S.pay',Object.keys(PAY).map(function(k){return [k,PAY[k]]}))+'</div>'
+  var p=S.profile,sv=CL.ok?'<span class="pill ok">เชื่อมต่อแล้ว</span>':CL.db?'<span class="pill warn">ขัดข้อง ใช้ออฟไลน์</span>':'<span class="pill gray">ยังไม่เชื่อมต่อ</span>';
+  return '<div class="card col"><div class="row sp"><h2 style="margin:0">เซิร์ฟเวอร์</h2>'+sv+'</div><div class="muted">'+(CL.ok?'งานที่เรียกรถ ประวัติ และข้อมูลผู้ป่วยถูกบันทึกบนฐานข้อมูลกลาง ซิงค์ข้ามเครื่อง และส่งถึงศูนย์สั่งการแบบเรียลไทม์'+(CL.admin?' คุณเป็นผู้ดูแลศูนย์สั่งการ':''):'เมื่อไม่ได้เชื่อมต่อ ข้อมูลจะเก็บในเบราว์เซอร์เครื่องนี้เท่านั้น')+'</div></div><div class="card col"><h2>ข้อมูลของฉัน</h2>'+inp('ชื่อ','S.profile.name')+inp('เบอร์โทร','S.profile.phone',{type:'tel',inputmode:'tel'})+inp('ผู้ติดต่อฉุกเฉิน (ชื่อและเบอร์)','S.profile.emerg')+sel('สิทธิ์การรักษา','S.profile.rights',Object.keys(RIGHTS).map(function(k){return [k,RIGHTS[k]]}))+sel('วิธีชำระเงินที่ใช้บ่อย','S.pay',Object.keys(PAY).map(function(k){return [k,PAY[k]]}))+'</div>'
   +'<div class="card col"><div class="row sp"><h2 style="margin:0">ผู้ป่วยที่บันทึกไว้</h2><button class="btn sec sm" data-act="editpt" data-id="">+ เพิ่ม</button></div>'+(S.patients.length?S.patients.map(function(x){return '<div class="row sp" style="border-top:1px solid var(--line);padding-top:10px"><div><b>'+esc(x.name)+'</b><div class="muted">'+MOB[x.mob]+' · อายุ '+esc(x.age||'-')+'</div></div><div class="row g8"><button class="btn ghost sm" data-act="editpt" data-id="'+x.id+'" aria-label="แก้ไข">'+ic('edit')+'</button><button class="btn ghost sm" data-act="delpt" data-id="'+x.id+'" aria-label="ลบ">'+ic('trash')+'</button></div></div>'}).join(''):'<div class="muted">ยังไม่มี เพิ่มไว้เพื่อเรียกรถได้เร็วขึ้น</div>')+'</div>'
   +'<div class="card col"><h2>การใช้งาน</h2><label class="chk"><input type="checkbox" data-chk="S.big"'+(S.big?' checked':'')+'><span>ตัวอักษรขนาดใหญ่</span></label><button class="feat" data-act="firstaid"><span class="ic">'+ic('pulse')+'</span><span><b>คู่มือปฐมพยาบาลเบื้องต้น</b></span></button><button class="feat" data-act="go" data-id="ops"><span class="ic">'+ic('board')+'</span><span><b>ศูนย์สั่งการ (ตัวอย่าง)</b><span>มุมมองของทีมควบคุมรถ</span></span></button><button class="feat" data-act="reset"><span class="ic" style="background:var(--danger-soft);color:var(--danger)">'+ic('trash')+'</span><span><b>ล้างข้อมูลทั้งหมดในเครื่องนี้</b></span></button></div>';
+}
+function queueHtml(){
+  var st={active:['กำลังเดินทาง',''],scheduled:['นัดหมาย','warn'],done:['เสร็จสิ้น','ok'],cancelled:['ยกเลิก','gray']};
+  if(!CL.reqs.length)return '<div class="card"><b>คิวงานจริง</b><div class="muted" style="margin-top:6px">ยังไม่มีงานเข้ามา เมื่อมีคนเรียกรถ งานจะปรากฏที่นี่ทันที</div></div>';
+  return '<div class="col"><div class="row sp"><b>คิวงานจริง (ล่าสุด '+CL.reqs.length+')</b><span class="pill ok">เรียลไทม์</span></div>'+CL.reqs.map(function(r){
+    var d=r.d,pt=d.patient||{},u=d.unit||{},pk=d.pickup||{},ds=d.dest||{},s=d.status==='active'?sim(d):null,m=st[d.status]||['-','gray'];
+    var conds=(pt.conds||[]).map(function(k){var c=CONDS.filter(function(c){return c[0]===k})[0];return c?c[1]:''}).join(', ');
+    return '<div class="card col"><div class="row sp"><b>'+esc(d.code)+(d.svc==='emerg'?' <span class="pill red">ด่วน</span>':'')+'</b><span class="pill '+m[1]+'">'+m[0]+'</span></div>'
+    +'<div><b>'+esc(pt.name)+'</b> <span class="muted">'+esc(MOB[pt.mob]||'')+' · อายุ '+esc(pt.age||'-')+'</span></div>'
+    +(conds?'<div class="muted">'+esc(conds)+'</div>':'')+(pt.note?'<div class="muted">หมายเหตุ: '+esc(pt.note)+'</div>':'')
+    +'<div class="muted">'+esc(pk.name)+(pk.addr?' ('+esc(pk.addr)+')':'')+' → '+esc(ds.name)+' · '+esc(d.km)+' กม.</div>'
+    +'<div class="muted">'+esc(d.vehicleName)+' · '+esc(u.code)+' · '+baht(Number(d.total)||0)+' · '+esc(PAY[d.pay]||'')+'</div>'
+    +'<div class="muted">ผู้ติดต่อ: '+esc(d.reqName||'-')+' '+esc(d.reqPhone||'')+'</div>'
+    +(s?'<div class="okbox">สถานะ: '+esc(STAGES[s.i])+'</div>':'')
+    +'<div class="row wrap g8">'+(d.status==='scheduled'?'<button class="btn sm" data-act="opadv" data-uid="'+esc(r.uid)+'">เริ่มงาน</button>':'')+(d.status==='active'?'<button class="btn sm" data-act="opadv" data-uid="'+esc(r.uid)+'">สถานะถัดไป</button><button class="btn sec sm" data-act="opdone" data-uid="'+esc(r.uid)+'">ถึงปลายทาง</button>':'')+'<button class="btn sec sm" data-act="opchat" data-uid="'+esc(r.uid)+'" data-id="'+esc(d.id)+'">แชต</button>'+((d.status==='active'||d.status==='scheduled')?'<button class="btn ghost sm" style="color:var(--danger)" data-act="opcancel" data-uid="'+esc(r.uid)+'">ยกเลิก</button>':'')+'</div></div>'}).join('')+'</div>';
 }
 function vOps(){
   var h=new Date().getHours(),sh=h<8?2:h<16?0:1,names=['กะเช้า 08:00-16:00','กะบ่าย 16:00-24:00','กะดึก 00:00-08:00'],cnt=[0,0,0,0];
   FLEET.forEach(function(u,i){var k=unitStatus(i);cnt[['free','pick','trans','maint'].indexOf(k)]++});
-  var t=activeTrip();
-  var unitHtml=FLEET.map(function(u,i){var k=unitStatus(i);if(t&&t.unit.idx===i){var s=sim(t);k=s.i<2?'pick':s.i===2?'pick':s.i<5?'trans':'free'}var m=UST[k];return '<div class="unit"><b>'+u.code+'</b><span class="muted">'+u.plate+'</span><div style="margin-top:4px"><span class="pill '+m[1]+'">'+m[0]+'</span>'+(t&&t.unit.idx===i?' <span class="pill">งานของคุณ</span>':'')+'</div></div>'}).join('');
-  return '<div class="row"><button class="btn ghost sm" data-act="go" data-id="me" aria-label="กลับ">'+ic('back')+'</button><h2>ศูนย์สั่งการ 24 ชม.</h2></div><p class="muted" style="margin:0">ข้อมูลตัวอย่างเพื่อสาธิตว่าทีมหลังบ้านเห็นอะไร</p>'
+  var t=activeTrip(),ab={};
+  if(CL.admin&&CL.ok)CL.reqs.forEach(function(r){if(r.d.status==='active'&&r.d.unit){var s=sim(r.d);ab[r.d.unit.code]=s.i<3?'pick':s.i<5?'trans':'free'}});
+  var unitHtml=FLEET.map(function(u,i){var k=unitStatus(i);if(ab[u.code])k=ab[u.code];if(t&&t.unit.idx===i){var s=sim(t);k=s.i<2?'pick':s.i===2?'pick':s.i<5?'trans':'free'}var m=UST[k];return '<div class="unit"><b>'+u.code+'</b><span class="muted">'+u.plate+'</span><div style="margin-top:4px"><span class="pill '+m[1]+'">'+m[0]+'</span>'+(t&&t.unit.idx===i?' <span class="pill">งานของคุณ</span>':'')+'</div></div>'}).join('');
+  return '<div class="row"><button class="btn ghost sm" data-act="go" data-id="me" aria-label="กลับ">'+ic('back')+'</button><h2>ศูนย์สั่งการ 24 ชม.</h2></div>'+(CL.admin&&CL.ok?'<p class="muted" style="margin:0">งานจากผู้ขอรถทุกเครื่องเข้ามาที่นี่แบบเรียลไทม์ ตารางกะและสถานะรถด้านล่างเป็นข้อมูลตัวอย่าง</p>'+queueHtml():'<p class="muted" style="margin:0">ข้อมูลตัวอย่างเพื่อสาธิตว่าทีมหลังบ้านเห็นอะไร เฉพาะผู้ดูแลที่ได้รับสิทธิ์ Editor จึงเห็นคิวงานจริง</p>')
   +'<div class="card col"><b>กะทำงาน 3 ผลัด ตลอด 24 ชม.</b>'+names.map(function(n,i){return '<div class="row sp"><span>'+n+'</span>'+(i===sh?'<span class="pill ok">ปฏิบัติงานอยู่</span>':'<span class="pill gray">สลับกะ</span>')+'</div>'}).join('')+'</div>'
   +'<div class="grid2" style="grid-template-columns:repeat(4,1fr)">'+[['ว่าง','ok'],['ไปรับ','warn'],['นำส่ง',''],['ซ่อม','gray']].map(function(x,i){return '<div class="card" style="padding:10px;text-align:center"><div style="font-family:var(--fd);font-size:1.4rem">'+cnt[i]+'</div><span class="pill '+x[1]+'">'+x[0]+'</span></div>'}).join('')+'</div>'
-  +'<div class="card col"><b>คิวงานที่เข้ามา</b>'+(t?'<div class="row sp"><div><b>'+esc(t.code)+'</b><div class="muted">'+esc(t.pickup.name)+' → '+esc(t.dest.name)+'</div></div><span class="pill">'+esc(t.unit.code)+'</span></div>':'<div class="muted">ไม่มีงานค้าง เมื่อคุณเรียกรถ งานจะปรากฏที่นี่</div>')+'</div>'
+  +(CL.admin&&CL.ok?'':'<div class="card col"><b>คิวงานที่เข้ามา</b>'+(t?'<div class="row sp"><div><b>'+esc(t.code)+'</b><div class="muted">'+esc(t.pickup.name)+' → '+esc(t.dest.name)+'</div></div><span class="pill">'+esc(t.unit.code)+'</span></div>':'<div class="muted">ไม่มีงานค้าง เมื่อคุณเรียกรถ งานจะปรากฏที่นี่</div>')+'</div>')
   +'<div class="fleet">'+unitHtml+'</div>';
 }
 
@@ -472,16 +490,113 @@ function receiptSheet(t){
 }
 function chatSheet(t){
   var qs=['รถถึงเมื่อไหร่','ขอเปลี่ยนจุดรับ','ผู้ป่วยมีอาการเปลี่ยนไป'];
-  openSheet('<h2>คุยกับศูนย์สั่งการ</h2><div class="msgs" id="msgs"></div><div class="row wrap g8">'+qs.map(function(q){return '<button class="chip" data-act="quick" data-v="'+q+'">'+q+'</button>'}).join('')+'</div><div class="row g8"><input id="chatIn" placeholder="พิมพ์ข้อความ" aria-label="ข้อความ"><button class="btn" data-act="send">ส่ง</button></div>');
+  openSheet('<h2>คุยกับศูนย์สั่งการ</h2><div class="msgs" id="msgs"></div><div class="row wrap g8">'+qs.map(function(q){return '<button class="chip" data-act="quick" data-v="'+q+'">'+q+'</button>'}).join('')+'</div><div class="row g8"><input id="chatIn" placeholder="พิมพ์ข้อความ" aria-label="ข้อความ"><button class="btn" data-act="send">ส่ง</button></div><button class="btn ghost block" data-act="close">ปิด</button>');
   drawMsgs(t);
 }
-function drawMsgs(t){var m=$('#msgs');if(!m)return;if(!t.msgs.length)t.msgs.push({f:'dp',x:'สวัสดีครับ ศูนย์สั่งการ CareRide 24 ยินดีให้บริการ มีอะไรให้ช่วยแจ้งได้เลย',ts:Date.now()});m.innerHTML=t.msgs.map(function(x){return '<div class="m '+x.f+'">'+esc(x.x)+'</div>'}).join('');m.scrollTop=m.scrollHeight}
-function reply(t,txt){
+function msgsOf(t){return CL.ok?CL.msgs.filter(function(m){return m.tripId===t.id}):t.msgs}
+function bubble(x){return '<div class="m '+x.f+'">'+esc(x.x)+(x.bot?'<div style="font-size:.68rem;opacity:.6">ตอบอัตโนมัติ</div>':'')+'</div>'}
+function drawMsgs(t){var m=$('#msgs');if(!m)return;m.innerHTML=bubble({f:'dp',x:'สวัสดีครับ ศูนย์สั่งการ CareRide 24 ยินดีให้บริการ มีอะไรให้ช่วยแจ้งได้เลย'})+msgsOf(t).map(bubble).join('');m.scrollTop=m.scrollHeight}
+function botText(t,txt){
   var s=sim(t),r='รับทราบครับ ศูนย์สั่งการจะโทรกลับภายใน 2 นาที';
   if(/ถึง|นาน|เมื่อไหร่|ETA/i.test(txt))r=s.i>=4?'รถกำลังนำส่ง คาดว่าถึงปลายทางใน '+etaMin(t,s)+' นาทีครับ':s.i===3?'รถถึงจุดรับแล้วครับ ทีมกำลังขึ้นไปหาผู้ป่วย':'รถคาดว่าจะถึงจุดรับใน '+etaMin(t,s)+' นาทีครับ';
   else if(/เปลี่ยน|ย้าย|แก้/.test(txt))r='ได้ครับ กรุณาแจ้งจุดรับใหม่ ศูนย์จะยืนยันกับพนักงานขับรถให้';
   else if(/อาการ|หายใจ|หมดสติ|เจ็บ/.test(txt))r='รับทราบครับ ถ้าผู้ป่วยหายใจลำบากหรือหมดสติ กรุณาโทร 1669 ทันที ระหว่างนี้พยาบาลประจำทีมจะติดต่อกลับ';
-  setTimeout(function(){t.msgs.push({f:'dp',x:r,ts:Date.now()});save();drawMsgs(t)},1100);
+  return r;
+}
+function sendMsg(t,txt){
+  var m={f:'me',x:txt,ts:Date.now(),tripId:t.id};
+  if(CL.ok){
+    CL.db.collection('requests/'+CL.uid+'/msgs').add(m).catch(cloudFail);
+    setTimeout(function(){
+      if(!CL.ok)return;
+      var human=CL.msgs.some(function(x){return x.tripId===t.id&&x.f==='dp'&&!x.bot&&x.ts>m.ts-5000});
+      if(!human)CL.db.collection('requests/'+CL.uid+'/msgs').add({f:'dp',bot:true,x:botText(t,txt),ts:Date.now(),tripId:t.id}).catch(cloudFail);
+    },12000);
+  }else{
+    t.msgs.push(m);save();drawMsgs(t);
+    var r=botText(t,txt);setTimeout(function(){t.msgs.push({f:'dp',x:r,ts:Date.now()});save();drawMsgs(t)},1100);
+  }
+}
+
+/* ---------- เซิร์ฟเวอร์: ฐานข้อมูลกลางของ artifact ---------- */
+function safeRender(){var a=document.activeElement;if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&(tab==='book'||tab==='me'))return;render()}
+function cloudFail(e){CL.ok=false;if(!CL.warned){CL.warned=true;toast('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ใช้โหมดออฟไลน์ชั่วคราว')}safeRender()}
+function schedulePush(){clearTimeout(CL.pt);CL.pt=setTimeout(pushState,1500)}
+function plain(o){return JSON.parse(JSON.stringify(o))}
+function pushState(){
+  if(!CL.ready||!CL.db)return;
+  var c=Object.assign({},S,{trips:S.trips.slice(-40).map(function(t){var x=Object.assign({},t);delete x.msgs;return x})});
+  CL.sp=(CL.sp||Promise.resolve()).then(function(){return CL.db.doc('data/users/'+CL.uid+'/app').set({at:S.at,json:JSON.stringify(c)})}).catch(function(){});
+}
+function cloudPushReq(t){
+  if(!CL.ok||!CL.ready)return;
+  var x=Object.assign({},t);delete x.msgs;var doc=plain(x);
+  CL.rp=(CL.rp||Promise.resolve()).then(function(){return CL.db.doc('requests/'+CL.uid).set(doc)}).catch(cloudFail);
+}
+function syncTrip(t){t.rev=(t.rev||0)+1;t.updatedAt=Date.now();save();cloudPushReq(t)}
+function adopt(o){
+  S.patients=o.patients||[];S.profile=Object.assign({name:'',phone:'',emerg:'',rights:'self'},o.profile||{});S.trips=o.trips||[];S.seq=o.seq||1;S.pay=o.pay||'cash';S.big=!!o.big;S.at=o.at;
+  S.trips.forEach(function(t){if(!t.msgs)t.msgs=[]});saveLocal();applyBig();
+}
+var KEYS=['status','skip','t0','unit','cancelFee','doneAt','rev','updatedAt','base','pickMin','pickKm','transMin'];
+function applyReq(d){
+  if(!d||!d.id)return;
+  var t=tripById(d.id);
+  if(!t){if(['active','scheduled','done','cancelled'].indexOf(d.status)>=0){d.msgs=[];S.trips.push(d);saveLocal();safeRender()}return}
+  if((d.rev||0)<=(t.rev||0))return;
+  var was=t.status;
+  KEYS.forEach(function(k){if(d[k]!==undefined)t[k]=d[k]});
+  saveLocal();
+  if(t.status!==was){if(t.status==='cancelled')toast('ศูนย์สั่งการยกเลิกงานนี้');else if(t.status==='done')toast('ศูนย์สั่งการยืนยันว่าถึงปลายทางแล้ว')}
+  safeRender();
+}
+function subscribeMine(){
+  CL.db.doc('requests/'+CL.uid).onSnapshot(function(s){if(s.exists&&!s.metadata.hasPendingWrites)applyReq(s.data())},cloudFail);
+  CL.db.collection('requests/'+CL.uid+'/msgs').orderBy('ts').limit(300).onSnapshot(function(s){
+    var prev=CL.msgs.length;CL.msgs=s.docs.map(function(x){return Object.assign({id:x.id},x.data())});
+    var t=activeTrip();if(t&&$('#msgs'))drawMsgs(t);
+    else if(t&&CL.msgs.length>prev&&CL.msgs[CL.msgs.length-1].f==='dp'&&prev>0)toast('ข้อความใหม่จากศูนย์สั่งการ');
+  },cloudFail);
+}
+function subscribeOps(){
+  CL.db.collection('requests').orderBy('updatedAt','desc').limit(30).onSnapshot(function(s){
+    CL.reqs=s.docs.map(function(x){return {uid:x.id,d:x.data()}});
+    if(tab==='ops'&&!SH)render();else drawNav();
+  },cloudFail);
+}
+function opUpdate(uid,patch){
+  if(!CL.ok||!CL.admin)return;
+  var r=CL.reqs.filter(function(x){return x.uid===uid})[0];if(!r)return;
+  patch.rev=(r.d.rev||0)+1;patch.updatedAt=Date.now();Object.assign(r.d,patch);
+  CL.db.doc('requests/'+uid).update(plain(patch)).catch(cloudFail);render();
+}
+function opsChat(uid,tid){
+  openSheet('<h2>แชตกับผู้ขอรถ</h2><div class="msgs" id="omsgs"></div><div class="row g8"><input id="ochatIn" placeholder="พิมพ์ข้อความถึงผู้ขอรถ" aria-label="ข้อความ"><button class="btn" data-act="opsend" data-uid="'+uid+'" data-id="'+tid+'">ส่ง</button></div><button class="btn ghost block" data-act="close">ปิด</button>');
+  CL.chatUnsub=CL.db.collection('requests/'+uid+'/msgs').orderBy('ts').limit(300).onSnapshot(function(s){
+    var m=$('#omsgs');if(!m)return;
+    m.innerHTML=s.docs.map(function(x){return x.data()}).filter(function(x){return x.tripId===tid}).map(function(x){return '<div class="m '+(x.f==='me'?'dp':'me')+'">'+esc(x.x)+(x.bot?'<div style="font-size:.68rem;opacity:.6">ตอบอัตโนมัติ</div>':'')+'</div>'}).join('')||'<div class="muted">ยังไม่มีข้อความ</div>';
+    m.scrollTop=m.scrollHeight;
+  },cloudFail);
+}
+function initCloud(){
+  if(!(window.claude&&window.claude.use))return;
+  (async function(){
+    try{
+      var u=await window.claude.use('user'),db=await window.claude.use('db');
+      if(!u||!db)return;
+      var id=await u.id();if(!id)return;
+      var snap=await db.doc('data/users/'+id+'/app').get();
+      if(snap.metadata&&snap.metadata.fromCache&&!snap.exists){await new Promise(function(r){setTimeout(r,2500)});snap=await db.doc('data/users/'+id+'/app').get()}
+      CL.db=db;CL.uid=id;
+      try{CL.admin=!!(await u.canEdit())}catch(e){}
+      if(snap.exists){var r=snap.data();if(r&&r.json&&(r.at||0)>(S.at||0)){try{adopt(JSON.parse(r.json))}catch(e){}}}
+      CL.ready=true;CL.ok=true;
+      if(!snap.exists&&!(snap.metadata&&snap.metadata.fromCache))pushState();
+      subscribeMine();if(CL.admin)subscribeOps();
+      var cur=activeTrip()||schedTrips()[0];if(cur&&!cur.rev){cur.rev=1;cloudPushReq(cur)}
+      safeRender();
+    }catch(e){CL.ok=false}
+  })();
 }
 
 /* ---------- เรนเดอร์ ---------- */
@@ -513,12 +628,12 @@ function confirmTrip(){
   S.trips.push(t);
   if(d.savePt&&pat.name){var ex=S.patients.filter(function(x){return x.name===pat.name})[0];if(ex)Object.assign(ex,pat);else S.patients.push(Object.assign({id:'p'+Date.now()},pat))}
   if(d.reqName&&!S.profile.name)S.profile.name=d.reqName;if(d.reqPhone&&!S.profile.phone)S.profile.phone=d.reqPhone;
-  S.pay=d.pay;save();D=newDraft();
+  S.pay=d.pay;syncTrip(t);D=newDraft();
   toast(t.status==='scheduled'?'บันทึกนัดหมายแล้ว':'ส่งคำขอแล้ว ทีมกำลังจัดรถ');
   go(t.status==='scheduled'?'track':'track');
 }
 function finish(t){
-  t.status='done';t.doneAt=Date.now();save();
+  t.status='done';t.doneAt=Date.now();syncTrip(t);
   toast('รถถึงปลายทางแล้ว');if(tab==='track'||tab==='home')render();else drawNav();
 }
 function tripById(id){return S.trips.filter(function(t){return t.id===id})[0]}
@@ -546,13 +661,18 @@ document.addEventListener('click',function(e){
   case 'newpt':D.pt={id:'',name:'',age:'',weight:'',mob:'walk',conds:[],note:''};render();break;
   case 'mypos':D.pickArea='pt';D.pickAddr=D.pickAddr||'ตำแหน่งปัจจุบัน (ตัวอย่าง)';toast('ใช้ตำแหน่งตัวอย่างแถวปทุมวัน');render();break;
   case 'viewtrip':go('track');break;
-  case 'startsim':t=tripById(id);if(t){if(activeTrip()){toast('มีงานที่กำลังเดินทางอยู่ 1 งาน');break}t.status='active';t.t0=Date.now();t.skip=0;save();render()}break;
-  case 'skip':t=activeTrip();if(t){var s=sim(t);if(s.i<5){t.skip+=stageStart(t,s.i+1)-s.e+0.05;save();tick(true)}}break;
+  case 'startsim':t=tripById(id);if(t){if(activeTrip()){toast('มีงานที่กำลังเดินทางอยู่ 1 งาน');break}t.status='active';t.t0=Date.now();t.skip=0;syncTrip(t);render()}break;
+  case 'skip':t=activeTrip();if(t){var s=sim(t);if(s.i<5){t.skip+=stageStart(t,s.i+1)-s.e+0.05;syncTrip(t);tick(true)}}break;
   case 'cancel':t=tripById(id);if(t){var si=t.status==='active'?sim(t).i:0,fee=si>=2?200:0;openSheet('<h2>ยกเลิกงานนี้ใช่ไหม</h2><div class="'+(fee?'warnbox':'okbox')+'">'+(fee?'รถออกเดินทางแล้ว จะมีค่าธรรมเนียมยกเลิก '+baht(fee)+' (ตามนโยบายตัวอย่าง)':'ยกเลิกได้ฟรี เพราะรถยังไม่ออกเดินทาง')+'</div><button class="btn red block" data-act="docancel" data-id="'+id+'" data-v="'+fee+'">ยืนยันยกเลิก</button><button class="btn ghost block" data-act="close">ไม่ยกเลิก</button>')}break;
-  case 'docancel':t=tripById(id);if(t){t.status='cancelled';t.cancelFee=Number(v)||0;save();closeSheet();toast('ยกเลิกงานแล้ว');render()}break;
+  case 'docancel':t=tripById(id);if(t){t.status='cancelled';t.cancelFee=Number(v)||0;syncTrip(t);closeSheet();toast('ยกเลิกงานแล้ว');render()}break;
   case 'call':t=activeTrip();if(t)openSheet('<h2>โทรหาทีมรถ</h2><p style="margin:0">'+esc(t.unit.crew)+' ('+esc(t.unit.code)+')</p><div class="warnbox">ต้นแบบแอพ: ปุ่มนี้ในระบบจริงจะโทรผ่านเบอร์กลางของศูนย์ เพื่อไม่เปิดเผยเบอร์ส่วนตัวของพนักงาน หากฉุกเฉินให้โทร 1669</div><a class="btn red block" href="tel:1669">โทร 1669</a><button class="btn ghost block" data-act="close">ปิด</button>');break;
   case 'chat':t=activeTrip();if(t)chatSheet(t);break;
-  case 'send':case 'quick':t=activeTrip();if(t){var txt=a==='quick'?v:($('#chatIn').value||'').trim();if(txt){t.msgs.push({f:'me',x:txt,ts:Date.now()});if(a==='send')$('#chatIn').value='';save();drawMsgs(t);reply(t,txt)}}break;
+  case 'send':case 'quick':t=activeTrip();if(t){var txt=a==='quick'?v:($('#chatIn').value||'').trim();if(txt){if(a==='send')$('#chatIn').value='';sendMsg(t,txt)}}break;
+  case 'opadv':var rq=CL.reqs.filter(function(x){return x.uid===b.dataset.uid})[0];if(rq){var tt=rq.d;if(tt.status==='scheduled')opUpdate(b.dataset.uid,{status:'active',t0:Date.now(),skip:0});else if(tt.status==='active'){var ss=sim(tt);if(ss.i<5)opUpdate(b.dataset.uid,{skip:(tt.skip||0)+stageStart(tt,ss.i+1)-ss.e+0.05})}}break;
+  case 'opdone':opUpdate(b.dataset.uid,{status:'done',doneAt:Date.now()});break;
+  case 'opcancel':opUpdate(b.dataset.uid,{status:'cancelled',cancelFee:0});break;
+  case 'opchat':if(CL.ok)opsChat(b.dataset.uid,id);break;
+  case 'opsend':var oi=$('#ochatIn'),ox=(oi.value||'').trim();if(ox&&CL.ok){oi.value='';CL.db.collection('requests/'+b.dataset.uid+'/msgs').add({f:'dp',x:ox,ts:Date.now(),tripId:id}).catch(cloudFail)}break;
   case 'share':t=activeTrip();if(t){var s2=sim(t);copyText('ติดตามรถรับส่งผู้ป่วย '+t.code+'\nผู้ป่วย: '+t.patient.name+'\nรถ '+t.unit.code+' ทะเบียน '+t.unit.plate+'\nสถานะ: '+liveText(t)+'\nปลายทาง: '+t.dest.name+'\n(CareRide 24 ต้นแบบ)','คัดลอกข้อความแชร์แล้ว')}break;
   case 'receipt':t=tripById(id);if(t)receiptSheet(t);break;
   case 'copyrec':t=tripById(id);if(t)copyText('ใบเสร็จ '+t.code+'\n'+t.pickup.name+' → '+t.dest.name+'\n'+t.lines.map(function(l){return l.l+' '+baht(l.a)}).join('\n')+'\nรวม '+baht(t.total)+' ('+PAY[t.pay]+')');break;
@@ -568,7 +688,7 @@ document.addEventListener('click',function(e){
   case 'savept':if(!E.name.trim()){toast('กรอกชื่อผู้ป่วย');break}if(E.id){var i=S.patients.map(function(x){return x.id}).indexOf(E.id);S.patients[i]=E}else{E.id='p'+Date.now();S.patients.push(E)}save();closeSheet();render();break;
   case 'delpt':S.patients=S.patients.filter(function(x){return x.id!==id});save();render();break;
   case 'reset':openSheet('<h2>ล้างข้อมูลทั้งหมด</h2><div class="redbox">ประวัติการเดินทาง ผู้ป่วยที่บันทึกไว้ และข้อมูลส่วนตัวในเบราว์เซอร์นี้จะถูกลบ และกู้คืนไม่ได้</div><button class="btn red block" data-act="doreset">ลบข้อมูลทั้งหมด</button><button class="btn ghost block" data-act="close">ยกเลิก</button>');break;
-  case 'doreset':S={patients:[],trips:[],profile:{name:'',phone:'',emerg:'',rights:'self'},big:false,seq:1,pay:'cash'};save();D=newDraft();applyBig();closeSheet();toast('ล้างข้อมูลแล้ว');go('home');break;
+  case 'doreset':if(CL.ok){CL.db.doc('requests/'+CL.uid).delete().catch(function(){})}S={patients:[],trips:[],profile:{name:'',phone:'',emerg:'',rights:'self'},big:false,seq:1,pay:'cash'};save();D=newDraft();applyBig();closeSheet();toast('ล้างข้อมูลแล้ว');go('home');break;
   }
 });
 document.addEventListener('input',function(e){var el=e.target;if(el.dataset.bind&&el.tagName!=='SELECT')setPath(el.dataset.bind,el.value)});
@@ -584,6 +704,7 @@ function applyBig(){document.documentElement.style.fontSize=S.big?'18.5px':'16px
 function tick(force){
   var t=activeTrip();
   var c=$('#hClock');if(c)c.textContent=clock(new Date())+' น.';
+  if(tab==='ops'&&!SH&&CL.admin&&CL.ok&&(++CL.n%3===0))render();
   if(!t)return;
   var s=sim(t);
   if(s.i>=5){finish(t);return}
@@ -605,6 +726,7 @@ applyBig();
 window.addEventListener('hashchange',function(){var h=(location.hash||'').replace('#','');if(['home','book','track','hist','me','ops'].indexOf(h)>=0&&h!==tab){tab=h;closeSheet();render()}});
 var a0=activeTrip();if(a0&&sim(a0).i>=5)finish(a0);
 render();
+initCloud();
 })();
 </script>
 </body>
