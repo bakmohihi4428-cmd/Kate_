@@ -436,7 +436,16 @@ function vHist(){
 /* ---------- หน้า: บัญชี ---------- */
 function vMe(){
   var p=S.profile,sv=CL.ok?'<span class="pill ok">เชื่อมต่อแล้ว</span>':CL.db?'<span class="pill warn">ขัดข้อง ใช้ออฟไลน์</span>':'<span class="pill gray">ยังไม่เชื่อมต่อ</span>';
-  return '<div class="card col"><div class="row sp"><h2 style="margin:0">เซิร์ฟเวอร์</h2>'+sv+'</div><div class="muted">'+(CL.ok?'งานที่เรียกรถ ประวัติ และข้อมูลผู้ป่วยถูกบันทึกบนฐานข้อมูลกลาง ซิงค์ข้ามเครื่อง และส่งถึงศูนย์สั่งการแบบเรียลไทม์'+(CL.admin?' คุณเป็นผู้ดูแลศูนย์สั่งการ':''):'เมื่อไม่ได้เชื่อมต่อ ข้อมูลจะเก็บในเบราว์เซอร์เครื่องนี้เท่านั้น')+'</div></div><div class="card col"><h2>ข้อมูลของฉัน</h2>'+inp('ชื่อ','S.profile.name')+inp('เบอร์โทร','S.profile.phone',{type:'tel',inputmode:'tel'})+inp('ผู้ติดต่อฉุกเฉิน (ชื่อและเบอร์)','S.profile.emerg')+sel('สิทธิ์การรักษา','S.profile.rights',Object.keys(RIGHTS).map(function(k){return [k,RIGHTS[k]]}))+sel('วิธีชำระเงินที่ใช้บ่อย','S.pay',Object.keys(PAY).map(function(k){return [k,PAY[k]]}))+'</div>'
+  var where=CL.mode==='server'?'เซิร์ฟเวอร์ของคุณ':'ฐานข้อมูลกลางของ artifact';
+  var srvCard='<div class="card col"><div class="row sp"><h2 style="margin:0">เซิร์ฟเวอร์</h2>'+sv+'</div><div class="muted">'+(CL.ok?'เชื่อมต่อ'+where+'แล้ว งานที่เรียกรถ ประวัติ และข้อมูลผู้ป่วยถูกบันทึกบนเซิร์ฟเวอร์ ซิงค์ข้ามเครื่อง และส่งถึงศูนย์สั่งการแบบเรียลไทม์'+(CL.admin?' คุณเข้าสู่ระบบเป็นผู้ดูแลศูนย์สั่งการ':''):'เมื่อไม่ได้เชื่อมต่อ ข้อมูลจะเก็บในเบราว์เซอร์เครื่องนี้เท่านั้น')+'</div>';
+  if(!window.claude){
+    srvCard+='<label class="f">ที่อยู่เซิร์ฟเวอร์ (เว้นว่างถ้าเปิดแอพจากเซิร์ฟเวอร์เดียวกัน)<input id="srvUrl" value="'+esc(lsGet('careride24_server'))+'" placeholder="https://your-server.example.com" autocomplete="off"></label>'
+    +'<label class="f">รหัสผู้ดูแลศูนย์สั่งการ (ถ้ามี)<input id="admPin" type="password" value="'+esc(lsGet('careride24_admin'))+'" autocomplete="off"></label>'
+    +(CL.badAdmin?'<div class="redbox">รหัสผู้ดูแลไม่ถูกต้อง</div>':'')
+    +'<button class="btn sec sm" data-act="savesrv" style="align-self:flex-start">บันทึกและเชื่อมต่อใหม่</button>';
+  }
+  srvCard+='</div>';
+  return srvCard+'<div class="card col"><h2>ข้อมูลของฉัน</h2>'+inp('ชื่อ','S.profile.name')+inp('เบอร์โทร','S.profile.phone',{type:'tel',inputmode:'tel'})+inp('ผู้ติดต่อฉุกเฉิน (ชื่อและเบอร์)','S.profile.emerg')+sel('สิทธิ์การรักษา','S.profile.rights',Object.keys(RIGHTS).map(function(k){return [k,RIGHTS[k]]}))+sel('วิธีชำระเงินที่ใช้บ่อย','S.pay',Object.keys(PAY).map(function(k){return [k,PAY[k]]}))+'</div>'
   +'<div class="card col"><div class="row sp"><h2 style="margin:0">ผู้ป่วยที่บันทึกไว้</h2><button class="btn sec sm" data-act="editpt" data-id="">+ เพิ่ม</button></div>'+(S.patients.length?S.patients.map(function(x){return '<div class="row sp" style="border-top:1px solid var(--line);padding-top:10px"><div><b>'+esc(x.name)+'</b><div class="muted">'+MOB[x.mob]+' · อายุ '+esc(x.age||'-')+'</div></div><div class="row g8"><button class="btn ghost sm" data-act="editpt" data-id="'+x.id+'" aria-label="แก้ไข">'+ic('edit')+'</button><button class="btn ghost sm" data-act="delpt" data-id="'+x.id+'" aria-label="ลบ">'+ic('trash')+'</button></div></div>'}).join(''):'<div class="muted">ยังไม่มี เพิ่มไว้เพื่อเรียกรถได้เร็วขึ้น</div>')+'</div>'
   +'<div class="card col"><h2>การใช้งาน</h2><label class="chk"><input type="checkbox" data-chk="S.big"'+(S.big?' checked':'')+'><span>ตัวอักษรขนาดใหญ่</span></label><button class="feat" data-act="firstaid"><span class="ic">'+ic('pulse')+'</span><span><b>คู่มือปฐมพยาบาลเบื้องต้น</b></span></button><button class="feat" data-act="go" data-id="ops"><span class="ic">'+ic('board')+'</span><span><b>ศูนย์สั่งการ (ตัวอย่าง)</b><span>มุมมองของทีมควบคุมรถ</span></span></button><button class="feat" data-act="reset"><span class="ic" style="background:var(--danger-soft);color:var(--danger)">'+ic('trash')+'</span><span><b>ล้างข้อมูลทั้งหมดในเครื่องนี้</b></span></button></div>';
 }
@@ -578,23 +587,91 @@ function opsChat(uid,tid){
     m.scrollTop=m.scrollHeight;
   },cloudFail);
 }
+/* ไคลเอนต์เซิร์ฟเวอร์ของเราเอง (server/server.js): API เหมือน db ของ artifact */
+function lsGet(k){try{return localStorage.getItem(k)||''}catch(e){return ''}}
+function lsSet(k,v){try{if(v)localStorage.setItem(k,v);else localStorage.removeItem(k)}catch(e){}}
+function rnd(n){var a='abcdefghijklmnopqrstuvwxyz0123456789',o='';try{var b=new Uint8Array(n);crypto.getRandomValues(b);for(var i=0;i<n;i++)o+=a[b[i]%a.length]}catch(e){for(var j=0;j<n;j++)o+=a[Math.floor(Math.random()*a.length)]}return o}
+function restDb(base,auth){
+  var subs=[],es=null,poll=null;
+  function call(m,url,body){
+    return fetch(base+url,{method:m,headers:Object.assign({'Content-Type':'application/json'},auth()),body:body===undefined?undefined:JSON.stringify(body)}).then(function(r){
+      return r.json().catch(function(){return {}}).then(function(j){if(!r.ok)throw {code:j.code||'unavailable',message:j.error||''};return j})});
+  }
+  var par=function(p){return p.split('/').slice(0,-1).join('/')};
+  function snap(path,j){var d=j&&j.exists?j.data:undefined;return {id:path.split('/').pop(),exists:d!==undefined,data:function(){return d===undefined?undefined:JSON.parse(JSON.stringify(d))},metadata:{fromCache:false,hasPendingWrites:false}}}
+  function qsnap(path,j){var docs=(j.docs||[]).map(function(x){return snap(path+'/'+x.id,{exists:true,data:x.data})});return {docs:docs,size:docs.length,empty:!docs.length,docChanges:function(){return []},metadata:{fromCache:false}}}
+  function runAll(){subs.forEach(function(s){s.run()})}
+  function startPoll(){if(!poll)poll=setInterval(runAll,5000)}
+  function stream(){
+    if(es)return;
+    if(typeof EventSource==='undefined'){startPoll();return}
+    var a=auth(),q='?uid='+encodeURIComponent(a['X-Uid'])+'&k='+encodeURIComponent(a['X-Key'])+(a['X-Admin']?'&admin='+encodeURIComponent(a['X-Admin']):'');
+    es=new EventSource(base+'/api/stream'+q);
+    es.onmessage=function(e){try{var p=JSON.parse(e.data).p;subs.forEach(function(s){if(s.match(p))s.run()})}catch(x){}};
+    es.onopen=function(){if(poll){clearInterval(poll);poll=null}runAll()};
+    es.onerror=function(){startPoll()};
+  }
+  function sub(match,run){var s={match:match,run:run};subs.push(s);stream();run();return function(){var i=subs.indexOf(s);if(i>=0)subs.splice(i,1)}}
+  var rid=function(){return rnd(16)};
+  function doc(path){
+    var u=function(){return '/api/doc?path='+encodeURIComponent(path)};
+    return {path:path,id:path.split('/').pop(),
+      get:function(){return call('GET',u()).then(function(j){return snap(path,j)})},
+      set:function(d){return call('PUT',u(),d).then(function(){})},
+      update:function(d){return call('PATCH',u(),d).then(function(){})},
+      delete:function(){return call('DELETE',u()).then(function(){})},
+      onSnapshot:function(next,err){var live=true,un=sub(function(p){return p===path},function(){call('GET',u()).then(function(j){if(live)next(snap(path,j))},function(e){if(live&&err)err(e)})});return function(){live=false;un()}}};
+  }
+  function coll(path,q){
+    q=q||{};
+    var url=function(){return '/api/col?path='+encodeURIComponent(path)+(q.f?'&orderBy='+encodeURIComponent(q.f)+'&dir='+q.dir:'')+(q.n?'&limit='+q.n:'')};
+    var fetchQ=function(){return call('GET',url()).then(function(j){return qsnap(path,j)})};
+    return {path:path,
+      doc:function(id){return doc(path+'/'+(id||rid()))},
+      add:function(d){return call('POST','/api/col?path='+encodeURIComponent(path),d).then(function(j){return doc(path+'/'+j.id)})},
+      orderBy:function(f,dir){return coll(path,Object.assign({},q,{f:f,dir:dir||'asc'}))},
+      limit:function(n){return coll(path,Object.assign({},q,{n:n}))},
+      get:fetchQ,
+      onSnapshot:function(next,err){var live=true,un=sub(function(p){return par(p)===path},function(){fetchQ().then(function(s){if(live)next(s)},function(e){if(live&&err)err(e)})});return function(){live=false;un()}}};
+  }
+  return {doc:doc,collection:function(p){return coll(p)}};
+}
+function serverBase(){return (lsGet('careride24_server')||'').replace(/\/+$/,'')}
+async function probeServer(){
+  var base=serverBase();
+  if(!base&&!/^https?:$/.test(location.protocol))return null;
+  var uid=lsGet('careride24_uid'),key=lsGet('careride24_key');
+  if(!uid||!key){uid='u'+rnd(20);key=rnd(40);lsSet('careride24_uid',uid);lsSet('careride24_key',key)}
+  var auth=function(){var hd={'X-Uid':uid,'X-Key':key},a=lsGet('careride24_admin');if(a)hd['X-Admin']=a;return hd};
+  var ctl=typeof AbortController!=='undefined'?new AbortController():null,tm=setTimeout(function(){if(ctl)ctl.abort()},4000);
+  try{
+    var r=await fetch(base+'/api/health',{headers:auth(),signal:ctl?ctl.signal:undefined});
+    var j=await r.json();clearTimeout(tm);
+    if(!r.ok||!j||j.ok!==true)return null;
+    return {db:restDb(base,auth),uid:uid,admin:!!j.admin,bad:!!lsGet('careride24_admin')&&!j.admin};
+  }catch(e){clearTimeout(tm);return null}
+}
+async function bootCloud(db,id,admin,mode){
+  var snap=await db.doc('data/users/'+id+'/app').get();
+  if(snap.metadata&&snap.metadata.fromCache&&!snap.exists){await new Promise(function(r){setTimeout(r,2500)});snap=await db.doc('data/users/'+id+'/app').get()}
+  CL.db=db;CL.uid=id;CL.admin=admin;CL.mode=mode;
+  if(snap.exists){var r=snap.data();if(r&&r.json&&(r.at||0)>(S.at||0)){try{adopt(JSON.parse(r.json))}catch(e){}}}
+  CL.ready=true;CL.ok=true;
+  if(!snap.exists&&!(snap.metadata&&snap.metadata.fromCache))pushState();
+  subscribeMine();if(CL.admin)subscribeOps();
+  var cur=activeTrip()||schedTrips()[0];if(cur&&!cur.rev){cur.rev=1;cloudPushReq(cur)}
+  safeRender();
+}
 function initCloud(){
-  if(!(window.claude&&window.claude.use))return;
   (async function(){
     try{
-      var u=await window.claude.use('user'),db=await window.claude.use('db');
-      if(!u||!db)return;
-      var id=await u.id();if(!id)return;
-      var snap=await db.doc('data/users/'+id+'/app').get();
-      if(snap.metadata&&snap.metadata.fromCache&&!snap.exists){await new Promise(function(r){setTimeout(r,2500)});snap=await db.doc('data/users/'+id+'/app').get()}
-      CL.db=db;CL.uid=id;
-      try{CL.admin=!!(await u.canEdit())}catch(e){}
-      if(snap.exists){var r=snap.data();if(r&&r.json&&(r.at||0)>(S.at||0)){try{adopt(JSON.parse(r.json))}catch(e){}}}
-      CL.ready=true;CL.ok=true;
-      if(!snap.exists&&!(snap.metadata&&snap.metadata.fromCache))pushState();
-      subscribeMine();if(CL.admin)subscribeOps();
-      var cur=activeTrip()||schedTrips()[0];if(cur&&!cur.rev){cur.rev=1;cloudPushReq(cur)}
-      safeRender();
+      if(window.claude&&window.claude.use){
+        var u=await window.claude.use('user'),db=await window.claude.use('db');
+        if(u&&db){var id=await u.id();if(id){var ad=false;try{ad=!!(await u.canEdit())}catch(e){}return bootCloud(db,id,ad,'artifact')}}
+      }
+      var r=await probeServer();
+      if(r){CL.badAdmin=r.bad;return bootCloud(r.db,r.uid,r.admin,'server')}
+      CL.probed=true;safeRender();
     }catch(e){CL.ok=false}
   })();
 }
@@ -669,6 +746,7 @@ document.addEventListener('click',function(e){
   case 'chat':t=activeTrip();if(t)chatSheet(t);break;
   case 'send':case 'quick':t=activeTrip();if(t){var txt=a==='quick'?v:($('#chatIn').value||'').trim();if(txt){if(a==='send')$('#chatIn').value='';sendMsg(t,txt)}}break;
   case 'opadv':var rq=CL.reqs.filter(function(x){return x.uid===b.dataset.uid})[0];if(rq){var tt=rq.d;if(tt.status==='scheduled')opUpdate(b.dataset.uid,{status:'active',t0:Date.now(),skip:0});else if(tt.status==='active'){var ss=sim(tt);if(ss.i<5)opUpdate(b.dataset.uid,{skip:(tt.skip||0)+stageStart(tt,ss.i+1)-ss.e+0.05})}}break;
+  case 'savesrv':lsSet('careride24_server',($('#srvUrl').value||'').trim());lsSet('careride24_admin',($('#admPin').value||'').trim());location.reload();break;
   case 'opdone':opUpdate(b.dataset.uid,{status:'done',doneAt:Date.now()});break;
   case 'opcancel':opUpdate(b.dataset.uid,{status:'cancelled',cancelFee:0});break;
   case 'opchat':if(CL.ok)opsChat(b.dataset.uid,id);break;

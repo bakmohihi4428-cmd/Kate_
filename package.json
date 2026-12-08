@@ -1,0 +1,12 @@
+{
+  "name": "careride24",
+  "version": "1.0.0",
+  "description": "CareRide 24: patient transport app prototype with a zero-dependency Node server",
+  "private": true,
+  "scripts": {
+    "start": "node server/server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
